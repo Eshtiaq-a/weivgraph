@@ -1,12 +1,12 @@
 ---
-description: MindFlow testing standards (Vitest, fixtures, e2e)
+description: weivgrapgh testing standards (Vitest, fixtures, e2e)
 globs:
   - tests/**
   - "**/*.{test,spec}.{ts,tsx}"
   - src-tauri/**/tests/**
 ---
 
-# MindFlow — Testing Rules
+# weivgrapgh — Testing Rules
 
 ## Layers
 
@@ -19,7 +19,7 @@ globs:
 ## Requirements
 
 - Important business logic (graph apply, validation, adapters) needs tests.
-- AI: fixture-based only in default CI — **no live Gemini/OpenAI calls**.
+- AI: fixture-based only in default CI — **no live Gemini calls**.
 - Do not use mocks as production services; development fixtures must be clearly named (`fixtures/`, `*.fixture.*`).
 - Do not claim a feature complete without running the relevant tests (and manual smoke when UI is involved).
 

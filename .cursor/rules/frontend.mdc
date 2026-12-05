@@ -1,11 +1,11 @@
 ---
-description: MindFlow frontend conventions (React, Vite, XYFlow, Zustand)
+description: weivgrapgh frontend conventions (React, Vite, XYFlow, Zustand)
 globs:
   - src/**
   - "**/*.{tsx,ts,css}"
 ---
 
-# MindFlow — Frontend Rules
+# weivgrapgh — Frontend Rules
 
 ## Stack usage
 

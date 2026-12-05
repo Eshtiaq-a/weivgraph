@@ -1,4 +1,4 @@
-# Frontend (`src/`) — MindFlow
+# Frontend (`src/`) — weivgrapgh
 
 React + TypeScript + Vite UI (Tauri webview). **Not bootstrapped yet.**
 

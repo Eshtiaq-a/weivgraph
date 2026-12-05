@@ -1,12 +1,13 @@
-# Roadmap — MindFlow
+# Roadmap — weivgrapgh
 
 Incremental delivery. Do **not** implement the entire application in one step. Each phase should leave the app buildable and testable.
 
 ## Phase 0 — Documentation & repo foundation
 
 - [x] Repository layout (`docs/`, `.cursor/rules/`, `src/`, `src-tauri/`, `tests/`)
-- [x] Product and architecture documentation aligned to MindFlow
-- [ ] Resolve blocking open decisions (below)
+- [x] Product and architecture documentation aligned to weivgrapgh
+- [x] Product name locked: **weivgrapgh**; AI provider locked: **Gemini**
+- [ ] Resolve remaining open decisions (below)
 
 ## Phase 1 — Application shell
 
@@ -40,11 +41,11 @@ Incremental delivery. Do **not** implement the entire application in one step. E
 
 ## Phase 5 — AI analyze pipeline
 
-- [ ] Keychain secret storage
-- [ ] Provider adapter (**after** provider decision)
+- [ ] Keychain secret storage (Gemini API key)
+- [ ] `GeminiProvider` adapter (+ `AiProvider` trait)
 - [ ] Context packer + proposal validation
 - [ ] Review UI + apply_proposal
-- [ ] Fixture-based tests (no live API in CI)
+- [ ] Fixture-based tests (no live Gemini calls in CI)
 
 ## Phase 6 — Polish & release
 
@@ -55,24 +56,31 @@ Incremental delivery. Do **not** implement the entire application in one step. E
 
 ---
 
+## Resolved decisions
+
+| ID | Topic | Choice |
+|----|-------|--------|
+| D1 | AI provider for v1 | **Google Gemini API** |
+| D2a | Product name | **weivgrapgh** |
+
 ## Unresolved decisions (need developer input)
 
 | ID | Topic | Options / notes | Blocks |
 |----|-------|-----------------|--------|
-| D1 | **AI provider for v1** | Gemini API vs OpenAI API (both named in brief) | Phase 5 |
-| D2 | **Product vs repo name** | Ship “MindFlow”; repo is `weivgraph` — rename or keep? | Branding, README only |
-| D3 | **Project package format** | Single file (sqlite zip) vs folder (`.mindflow/`) | Phase 2 persistence UX |
-| D4 | **Image understanding** | Provider vision API vs local OCR then text LLM | Phase 4–5 |
+| D2b | **GitHub repo rename** | Keep `weivgraph` or rename to `weivgrapgh`? | Branding only |
+| D3 | **Project package format** | Single file (sqlite zip) vs folder (`.weivgrapgh/`) | Phase 2 persistence UX |
+| D4 | **Image understanding** | Gemini vision vs local OCR then Gemini text | Phase 4–5 |
 | D5 | **E2E harness** | Playwright vs Tauri driver / other | CI for UI |
 | D6 | **Oversized source policy** | Hard refuse vs chunked analyze | Phase 5 |
 | D7 | **License** | TBD | Distribution |
 | D8 | **Default hierarchy relation** | Which edge type defines Tree/Mind Map parent links (`parent_of`?) | Phase 3 |
+| D9 | **Gemini model id** | Which Gemini model to pin for analyze (and vision if used) | Phase 5 |
 
-## Architectural contradictions found in inputs
+## Notes on earlier contradictions
 
-1. **Provider clash:** “AI provider: gemini API” and “AI: OpenAI API integration” both marked confirmed — cannot both be the single v1 provider without an explicit multi-provider Settings story (extra scope).
-2. **Naming clash:** Role text says **MindFlow**; user/repo strings say **weivgraph** / **weivgrapgh**. Docs standardize on **MindFlow** as product name and note the GitHub repo name separately.
-3. **Earlier scaffold vs this brief:** First scaffold described a general graph editor with optional AI; this brief makes **AI structuring of unstructured inputs** the core loop. Docs now follow **this** brief.
+1. **Provider clash (resolved):** Brief had named both Gemini and OpenAI; **Gemini is now the v1 provider.**
+2. **Naming (resolved for product):** Product is **weivgrapgh**. GitHub repo slug `weivgraph` may stay or be renamed (D2b).
+3. **Scope:** Docs follow the AI-structuring-of-unstructured-inputs product loop (not a generic graph editor with optional AI).
 
 ## Technical risks
 

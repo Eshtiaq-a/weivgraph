@@ -1,4 +1,4 @@
-# Contributing to MindFlow
+# Contributing to weivgrapgh
 
 ## Read first
 

@@ -1,4 +1,4 @@
-# Tests (`tests/`) — MindFlow
+# Tests (`tests/`) — weivgrapgh
 
 Integration / e2e and shared fixtures. Unit tests colocated under `src/` (Vitest) and `src-tauri` (Rust).
 

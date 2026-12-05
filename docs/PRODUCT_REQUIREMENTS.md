@@ -1,14 +1,15 @@
-# Product Requirements — MindFlow
+# Product Requirements — weivgrapgh
 
-**Product name:** MindFlow  
-**GitHub repository:** `Eshtiaq-a/weivgraph` (legacy / working repo name; product branding is MindFlow)  
-**Platform:** macOS first (Apple Silicon + Intel), desktop via Tauri 2
+**Product name:** weivgrapgh  
+**GitHub repository:** `Eshtiaq-a/weivgraph` (repo slug differs slightly from product spelling)  
+**Platform:** macOS first (Apple Silicon + Intel), desktop via Tauri 2  
+**AI provider (v1):** Google Gemini API
 
 ## Vision
 
-MindFlow is an **AI-powered visual knowledge management** application for macOS. It transforms unstructured information into structured, meaningful, **editable** visual knowledge.
+weivgrapgh is an **AI-powered visual knowledge management** application for macOS. It transforms unstructured information into structured, meaningful, **editable** visual knowledge.
 
-Users feed MindFlow raw material. MindFlow extracts concepts, facts, and relationships, then presents them as visual structures the user can refine by hand.
+Users feed weivgrapgh raw material. weivgrapgh extracts concepts, facts, and relationships, then presents them as visual structures the user can refine by hand.
 
 ## Problem
 
@@ -18,7 +19,7 @@ Notes, screenshots, PDFs, and documents stay trapped as linear text or opaque fi
 - produce AI summaries that are not editable graph structures, or
 - run primarily in the browser with weak local-first guarantees.
 
-MindFlow bridges capture → AI structuring → native visual editing on the Mac, with data staying local by default.
+weivgrapgh bridges capture → AI structuring → native visual editing on the Mac, with data staying local by default.
 
 ## Inputs (sources)
 
@@ -32,7 +33,7 @@ MindFlow bridges capture → AI structuring → native visual editing on the Mac
 
 ## Core outputs — visualization modes
 
-MindFlow must support **four** views over the same underlying `KnowledgeGraph`:
+weivgrapgh must support **four** views over the same underlying `KnowledgeGraph`:
 
 1. **Mind Map** — radial / organic concept expansion from a central topic
 2. **Hierarchical Tree** — parent–child outline structure
@@ -88,19 +89,27 @@ The user must be able to **manually edit** any generated structure (nodes, edges
 | DB | SQLite (via Rust) |
 | Native | Rust |
 | Secrets | macOS Keychain |
+| AI provider | Google Gemini API |
 | Tests | Vitest (+ e2e harness TBD) |
 | Themes | Light + dark |
 | Storage model | Local-first |
 | VCS | GitHub |
+| Product name | weivgrapgh |
+
+## Resolved decisions
+
+| Decision | Choice |
+|----------|--------|
+| Product name | **weivgrapgh** |
+| AI provider (v1) | **Google Gemini API** (Keychain-backed; Rust-only HTTP) |
 
 ## Open product decisions
 
-Documented in [ROADMAP.md](ROADMAP.md) § Unresolved decisions. Critical ones affecting MVP:
+Documented in [ROADMAP.md](ROADMAP.md) § Unresolved decisions. Remaining MVP-affecting items:
 
-- **AI provider:** brief states both Gemini and OpenAI — **must choose one primary** for v1 (adapter pattern will still allow a second later).
-- **Product vs repo name:** ship as MindFlow; decide whether to rename the GitHub repo.
+- **GitHub repo rename:** keep `weivgraph` or rename to match `weivgrapgh`?
 - **Project file format:** single-file vs directory package.
-- **OCR strategy for images:** on-device vs provider vision API.
+- **OCR strategy for images:** on-device vs Gemini vision.
 
 ## Related docs
 

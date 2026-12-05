@@ -1,8 +1,8 @@
-# MindFlow
+# weivgrapgh
 
-**MindFlow** is an AI-powered visual knowledge management app for macOS. It turns notes, screenshots, PDFs, and documents into structured, editable visual knowledge — mind maps, trees, knowledge graphs, and concept cards.
+**weivgrapgh** is an AI-powered visual knowledge management app for macOS. It turns notes, screenshots, PDFs, and documents into structured, editable visual knowledge — mind maps, trees, knowledge graphs, and concept cards.
 
-> **Repository:** GitHub repo name is currently `weivgraph`. Product name is **MindFlow**.
+> **Repository:** GitHub repo is `Eshtiaq-a/weivgraph`. Product name is **weivgrapgh**.
 
 ## Status
 
@@ -22,15 +22,16 @@ Documentation and Cursor rules only. **No application features are implemented y
 | Validation | Zod |
 | Database | SQLite |
 | Native | Rust |
+| AI provider | **Google Gemini API** (v1) |
 | Secrets | macOS Keychain |
 | Tests | Vitest (+ e2e TBD) |
 
-AI provider for v1 is **unresolved** (Gemini vs OpenAI both appeared in product input). Architecture uses a provider adapter; see [docs/AI_PIPELINE.md](docs/AI_PIPELINE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+Gemini credentials stay in Keychain and are used only from Rust. See [docs/AI_PIPELINE.md](docs/AI_PIPELINE.md).
 
 ## Repository layout
 
 ```
-weivgraph/                  # GitHub repo root (product: MindFlow)
+weivgrapgh/                 # product tree (GitHub repo: weivgraph)
 ├── .cursor/rules/
 ├── docs/
 ├── src/                    # Frontend (to be bootstrapped)

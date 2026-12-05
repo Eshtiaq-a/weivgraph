@@ -1,10 +1,10 @@
 ---
-description: MindFlow Rust/Tauri backend conventions
+description: weivgrapgh Rust/Tauri backend conventions
 globs:
   - src-tauri/**
 ---
 
-# MindFlow — Backend Rules
+# weivgrapgh — Backend Rules
 
 ## Ownership
 
@@ -24,7 +24,7 @@ Prefer `commands/`, `db/`, `graph/`, `extract/`, `ai/`, `secrets/`, `app/` over 
 
 - Read API keys only from Keychain via `secrets`.
 - Never log secrets or full Authorization headers.
-- Provider-specific code behind an `AiProvider` trait; primary vendor is an open product decision.
+- Provider code behind an `AiProvider` trait; v1 implementation is **`GeminiProvider`** only.
 - Validate model output before returning proposals to the UI or applying patches.
 
 ## Extraction

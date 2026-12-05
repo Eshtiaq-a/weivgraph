@@ -1,8 +1,8 @@
-# Security — MindFlow
+# Security — weivgrapgh
 
 ## Threat model (summary)
 
-MindFlow is a local desktop app that may send **user-selected source text** to a third-party AI provider. Main risks:
+weivgrapgh is a local desktop app that may send **user-selected source text** to **Google Gemini**. Main risks:
 
 - API key theft (exfiltration from disk, logs, or frontend bundles)
 - Path traversal / malicious project or document files

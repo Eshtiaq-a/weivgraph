@@ -1,10 +1,10 @@
-# AI Pipeline — MindFlow
+# AI Pipeline — weivgrapgh
 
 ## Purpose
 
 Turn **extracted source text** (and optional image signals) into a validated **`GraphProposal`** that the user can review and apply onto the canonical `KnowledgeGraph`.
 
-AI is central to MindFlow’s value, but it is **not** the renderer and **not** the source of truth after apply.
+AI is central to weivgrapgh’s value, but it is **not** the renderer and **not** the source of truth after apply.
 
 ## Hard separations
 
@@ -47,20 +47,14 @@ Exclude by default:
 
 ## Provider adapter
 
-Architecture assumes a **provider-agnostic** Rust trait, e.g. `AiProvider::analyze(req) -> Result<RawModelOutput>`.
+Architecture uses a Rust `AiProvider` trait so HTTP details stay isolated. **v1 primary provider is Google Gemini.**
 
-### Unresolved: primary provider for v1
+### Confirmed: Gemini for v1
 
-Product input currently names **both**:
-
-- Gemini API
-- OpenAI API
-
-**Decision required before AI implementation.** Until then:
-
-- Implement the trait + DTO validation.
-- Do not hard-code product copy to a single vendor in the UI beyond Settings.
-- Recommended default for first implementation: pick **one** primary; keep the trait so the second can be added without rewriting the pipeline.
+- Implement `GeminiProvider` as the production adapter.
+- Settings copy and docs refer to Gemini API keys.
+- Keep the trait so a second provider could be added later without rewriting extract/validate/apply — **do not** build multi-provider UI in MVP unless requested.
+- Model id (e.g. which Gemini variant) may be pinned in config; record the choice in Settings when implemented.
 
 Credentials: always Keychain via `secrets` module — see `SECURITY.md`.
 

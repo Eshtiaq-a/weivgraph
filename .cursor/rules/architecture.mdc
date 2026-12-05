@@ -1,5 +1,5 @@
 ---
-description: MindFlow architecture boundaries — KnowledgeGraph, IPC, pipelines
+description: weivgrapgh architecture boundaries — KnowledgeGraph, IPC, pipelines
 globs:
   - src/**
   - src-tauri/**
@@ -8,7 +8,7 @@ globs:
   - docs/AI_PIPELINE.md
 ---
 
-# MindFlow — Architecture Rules
+# weivgrapgh — Architecture Rules
 
 ## Boundaries
 

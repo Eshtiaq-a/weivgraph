@@ -1,8 +1,8 @@
-# System Architecture — MindFlow
+# System Architecture — weivgrapgh
 
 ## Overview
 
-MindFlow is a **Tauri 2** macOS app with a clear split:
+weivgrapgh is a **Tauri 2** macOS app with a clear split:
 
 | Layer | Location | Role |
 |-------|----------|------|

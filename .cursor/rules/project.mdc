@@ -1,12 +1,13 @@
 ---
-description: MindFlow core product and engineering context — always apply
+description: weivgrapgh core product and engineering context — always apply
 alwaysApply: true
 ---
 
-# MindFlow — Project Rules
+# weivgrapgh — Project Rules
 
-MindFlow is an **AI-powered visual knowledge management** macOS app (Tauri 2).  
-GitHub repo may be named `weivgraph`; product name is **MindFlow**.
+weivgrapgh is an **AI-powered visual knowledge management** macOS app (Tauri 2).  
+Product name: **weivgrapgh**. GitHub repo slug today: `weivgraph`.  
+AI provider (v1): **Google Gemini API** (Rust + Keychain only).
 
 ## Mission
 
@@ -19,7 +20,7 @@ Transform unstructured inputs (notes, images, PDF, DOCX; transcripts later) into
 
 ## Stack (do not casually replace)
 
-Tauri 2 · React · TypeScript · Vite · Tailwind · shadcn/ui · XYFlow/React Flow · ELK.js · Zustand · Zod · SQLite · Rust · macOS Keychain · Vitest
+Tauri 2 · React · TypeScript · Vite · Tailwind · shadcn/ui · XYFlow/React Flow · ELK.js · Zustand · Zod · SQLite · Rust · Gemini API · macOS Keychain · Vitest
 
 ## Source of truth
 
@@ -47,6 +48,8 @@ Tauri 2 · React · TypeScript · Vite · Tailwind · shadcn/ui · XYFlow/React 
 - Never claim done without testing.
 - Never commit secrets or personal data.
 
-## Open decisions
+## AI
 
-Do not silently pick a final AI vendor: Gemini vs OpenAI is unresolved (`docs/ROADMAP.md`). Prefer a provider trait if implementing AI scaffolding early.
+- v1 provider is **Gemini**. Do not add OpenAI (or other) production paths unless the roadmap is updated.
+- Use an `AiProvider` trait with a `GeminiProvider` implementation.
+- Remaining open decisions (package format, model id, etc.) live in `docs/ROADMAP.md`.

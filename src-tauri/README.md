@@ -1,4 +1,4 @@
-# Native host (`src-tauri/`) — MindFlow
+# Native host (`src-tauri/`) — weivgrapgh
 
 Tauri 2 + Rust. **Not bootstrapped yet.**
 
