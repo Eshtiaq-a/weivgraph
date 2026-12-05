@@ -2,7 +2,9 @@
 
 **WeivGraph** is an AI-powered visual knowledge workspace for macOS. Users capture thoughts, screenshots, and documents, then turn them into editable visual knowledge structures (mind maps, trees, knowledge graphs, and concept cards).
 
-This repository currently includes the **Phase 1 / PROMPT 01 foundation**: Tauri 2 + React + TypeScript + Vite, with Tailwind, shadcn/ui preparation, Vitest, ESLint, Prettier, and a typed Rust IPC smoke command. Graph editing, SQLite, and Gemini are intentionally not implemented yet.
+This repository currently includes the **PROMPT 01 foundation** plus the **PROMPT 02 design system**: Tauri 2 + React + TypeScript + Vite, semantic tokens, light/dark/system themes, reusable UI/layout components, and an in-app design showcase. Graph editing, SQLite, and Gemini are intentionally not implemented yet.
+
+Design system details: [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md).
 
 ## Stack
 
@@ -93,14 +95,14 @@ weivgraph/
 
 ## Documentation
 
-See [`docs/`](docs/) — especially [PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md), [SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md), and [ROADMAP.md](docs/ROADMAP.md).
+See [`docs/`](docs/) — especially [PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md), [SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md), [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md), and [ROADMAP.md](docs/ROADMAP.md).
 
 ## Architecture notes (foundation)
 
 - Frontend never holds Gemini API keys or touches SQLite/filesystem directly.
 - IPC goes through typed services (`src/services`) validated with Zod.
 - Business/host logic stays in Rust command modules under `src-tauri/src/commands`.
-- `components/ui` is reserved for shadcn-generated primitives.
+- `components/ui` and `components/layout` hold the shared design system; the app currently opens the design showcase.
 
 ## License
 

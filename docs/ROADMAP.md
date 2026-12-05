@@ -15,7 +15,7 @@ Incremental delivery. Do **not** implement the entire application in one step. E
 - [x] Tailwind baseline + shadcn/ui preparation (`components.json`, `cn` helper)
 - [x] Native window config (WeivGraph main window) + typed IPC smoke (`get_app_info`)
 - [x] ESLint, Prettier, Vitest; foundation shell smoke UI
-- [ ] Full design-system theme toggle showcase (PROMPT 02)
+- [x] Full design-system tokens, themes, component library, showcase (PROMPT 02)
 - [ ] Native macOS menu polish
 
 ## Phase 2 — Canonical graph + one view
