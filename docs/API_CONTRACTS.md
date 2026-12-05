@@ -95,7 +95,7 @@ Ops: `create_node`, `update_node`, `delete_node`, `create_edge`, `update_edge`, 
 | `ai_set_credential` | `{ apiKey }` | `{ configured: true }` | implemented |
 | `ai_clear_credential` | none | `{ configured: false }` | implemented |
 | `ai_test_connection` | none | `{ ok: true, provider: "gemini", model: "gemini-2.5-flash" }` | implemented |
-| `ai_analyze` | `AnalyzeRequest` | `AnalyzeResult` | contract |
+| `ai_analyze` | `{ projectId, text }` | `AnalyzeResult` | implemented |
 | `ai_apply_proposal` | `{ projectId, proposalId }` | `{ graph: KnowledgeGraph }` | contract |
 | `ai_discard_proposal` | `{ proposalId }` | `{ discarded: true }` | contract |
 | `export_project` | `ExportRequest` | `ExportResult` | contract |
@@ -107,6 +107,8 @@ Ops: `create_node`, `update_node`, `delete_node`, `create_edge`, `update_edge`, 
 Name length max is 200. A note's text max is 200000 characters. Import accepts 1 to 20 paths.
 
 ## AI request and response
+
+`ai_analyze` currently accepts plain text: `{ projectId, text }`. `text` is at most 100000 characters. The response is still `AnalyzeResult`. `AnalyzeRequest` (`projectId`, `sourceIds`, `focus`, `includeExistingGraph`) remains the source-based request for a later packing step.
 
 `AnalyzeRequest`: `{ projectId, sourceIds, focus | null, includeExistingGraph }`
 
