@@ -54,10 +54,10 @@ weivgraph is a **Tauri 2** macOS app with a clear split:
 | `features/views/cards` | Concept cards presentation |
 | `features/editor` | Manual edit tools, inspector |
 | `features/ai-review` | Accept/reject AI proposals |
-| `lib/knowledge-graph` | TS types mirroring canonical model + Zod schemas |
+| `src/domain`, `src/contracts` | Normative types and Zod. See `docs/ARCHITECTURE.md` |
 | `lib/xyflow-adapter` | `KnowledgeGraph` ↔ React Flow mapping (one way in, one way out) |
 | `lib/layout` | ELK.js layout requests keyed by view mode |
-| `lib/ipc` | Typed `invoke` wrappers |
+| `src/contracts/commands.ts` | Command catalog. `src/services` holds implemented invoke wrappers |
 | `stores/` | Zustand stores for UI/ephemeral state only |
 
 ### Backend (`src-tauri/`)

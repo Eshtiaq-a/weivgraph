@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Shared domain and IPC contracts (`src/domain`, `src/contracts`), unapplied SQLite migration, and shell error boundary. Graph editing, Gemini, ingestion, and export are not implemented.
 - weivgraph product documentation set under `docs/` (requirements, architecture, data model, UI/UX, AI pipeline, security, roadmap, release process).
 - Cursor rules enforcing architecture and coding standards.
 - Tauri 2 + React + TypeScript + Vite application foundation.
