@@ -4,6 +4,7 @@ mod db;
 mod error;
 mod graph;
 mod limits;
+mod secrets;
 mod state;
 
 pub use error::{AppError, AppErrorCode};
