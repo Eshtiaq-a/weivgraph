@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::db::ids::check_uuid;
@@ -11,7 +11,7 @@ use crate::db::jsonutil::{check_props, check_source_ids};
 use crate::error::AppError;
 use crate::limits::{self, char_len};
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AiProposalNode {
     pub temp_id: String,
@@ -25,7 +25,7 @@ pub struct AiProposalNode {
     pub source_ids: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AiProposalEdge {
     pub temp_id: String,
@@ -40,7 +40,7 @@ pub struct AiProposalEdge {
     pub props: Map<String, Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AiGraphResponse {
     pub nodes: Vec<AiProposalNode>,
@@ -268,6 +268,11 @@ mod tests {
         assert_eq!(graph.nodes.len(), 2);
         assert_eq!(graph.edges[0].relation, "parent_of");
         assert_eq!(graph.nodes[0].temp_id, "tmp_photosynthesis");
+        let json = serde_json::to_value(&graph).expect("serialize");
+        assert!(json.get("apiKey").is_none());
+        assert!(json["nodes"][0].get("position").is_none());
+        let again = parse_model_graph(&json.to_string()).expect("round trip");
+        assert_eq!(again, graph);
     }
 
     #[test]
