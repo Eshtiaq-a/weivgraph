@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
-use crate::ai::{redact, AiProvider, DEFAULT_GEMINI_MODEL, PROVIDER_ID};
+use crate::ai::{redact, AiGraphResponse, AiProvider, DEFAULT_GEMINI_MODEL, PROVIDER_ID};
+use crate::db::ids::check_uuid;
 use crate::error::AppError;
 use crate::limits::char_len;
 use crate::secrets::SecretStore;
@@ -100,6 +101,79 @@ pub(crate) fn set_credential(
 pub(crate) fn clear_credential(store: &dyn SecretStore) -> Result<CredentialFlag, AppError> {
     store.clear_api_key()?;
     Ok(CredentialFlag { configured: false })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyzeOutcome {
+    pub proposal_id: String,
+    pub project_id: String,
+    pub model: &'static str,
+    pub proposal: AiGraphResponse,
+    pub warnings: Vec<String>,
+}
+
+#[tauri::command]
+#[allow(dead_code)]
+pub fn ai_analyze(state: State<'_, AppState>, request: Value) -> Result<AnalyzeOutcome, String> {
+    let secrets = lock_secrets(&state);
+    let ai = lock_ai(&state);
+    analyze_text(secrets.as_ref(), ai.as_ref(), request).map_err(reject)
+}
+
+/// Plain-text analyze. The model proposal is validated before it is returned.
+/// The API key is not part of the result.
+pub(crate) fn analyze_text(
+    store: &dyn SecretStore,
+    ai: &dyn AiProvider,
+    request: Value,
+) -> Result<AnalyzeOutcome, AppError> {
+    let text_request = parse_analyze_text(request)?;
+    let api_key = store
+        .api_key()?
+        .ok_or_else(|| AppError::unconfigured("Gemini API key is not configured"))?;
+    let proposal = ai
+        .propose_graph(&api_key, &text_request.text)
+        .map_err(|err| AppError::new(err.code, redact(&err.message, &api_key, 500)))?;
+    Ok(AnalyzeOutcome {
+        proposal_id: uuid::Uuid::new_v4().to_string(),
+        project_id: text_request.project_id,
+        model: DEFAULT_GEMINI_MODEL,
+        proposal,
+        warnings: Vec::new(),
+    })
+}
+
+fn parse_analyze_text(value: Value) -> Result<AnalyzeTextRequest, AppError> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Raw {
+        project_id: String,
+        text: String,
+    }
+
+    let raw: Raw = serde_json::from_value(value)
+        .map_err(|_| AppError::validation("projectId must be a UUID and text must be a string"))?;
+    check_uuid(&raw.project_id, "projectId")?;
+    let text = raw.text.trim().to_string();
+    if text.is_empty() {
+        return Err(AppError::validation("Source text is empty"));
+    }
+    if char_len(&text) > crate::limits::MAX_ANALYZE_CONTEXT_CHARS {
+        return Err(AppError::validation(format!(
+            "Analyze context exceeds {} characters",
+            crate::limits::MAX_ANALYZE_CONTEXT_CHARS
+        )));
+    }
+    Ok(AnalyzeTextRequest {
+        project_id: raw.project_id,
+        text,
+    })
+}
+
+struct AnalyzeTextRequest {
+    project_id: String,
+    text: String,
 }
 
 fn parse_api_key(value: Value) -> Result<String, AppError> {
@@ -241,5 +315,133 @@ mod tests {
         assert_eq!(err.code, crate::error::AppErrorCode::Network);
         assert!(err.message.contains("[redacted]"));
         assert!(!err.to_invoke_string().contains(FAKE_KEY));
+    }
+
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+
+    use crate::ai::{HttpClient, HttpRequest, HttpResponse};
+
+    struct ScriptedHttp {
+        responses: Mutex<VecDeque<Result<HttpResponse, AppError>>>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl ScriptedHttp {
+        fn new(responses: Vec<Result<HttpResponse, AppError>>) -> Self {
+            Self {
+                responses: Mutex::new(responses.into()),
+                calls: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl HttpClient for ScriptedHttp {
+        fn execute(&self, request: &HttpRequest) -> Result<HttpResponse, AppError> {
+            assert!(
+                !request.url.contains(&request.api_key),
+                "API key must stay out of the URL"
+            );
+            let body = request
+                .body
+                .as_ref()
+                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+                .unwrap_or_default();
+            assert!(
+                !body.contains(&request.api_key),
+                "API key must stay out of the prompt body"
+            );
+            self.calls.lock().unwrap().push(request.url.clone());
+            self.responses
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or_else(|| {
+                    Err(AppError::network(
+                        "fake HTTP client has no scripted response",
+                    ))
+                })
+        }
+    }
+
+    fn fixture() -> String {
+        std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../tests/fixtures/ai/valid-proposal.json"
+        ))
+        .expect("fixture")
+    }
+
+    fn envelope(text: &str) -> HttpResponse {
+        HttpResponse {
+            status: 200,
+            body: serde_json::json!({
+                "candidates": [{
+                    "content": { "parts": [{ "text": text }] }
+                }]
+            })
+            .to_string(),
+        }
+    }
+
+    fn text_request(text: &str) -> serde_json::Value {
+        serde_json::json!({
+            "projectId": "11111111-1111-4111-8111-111111111111",
+            "text": text
+        })
+    }
+
+    #[test]
+    fn analyze_returns_a_graph_from_fake_http_without_the_key() {
+        let store = MemorySecretStore::new();
+        store.set_api_key(FAKE_KEY).unwrap();
+        let http = ScriptedHttp::new(vec![Ok(envelope(&fixture()))]);
+        let ai = crate::ai::GeminiProvider::new(Box::new(http));
+        let result =
+            analyze_text(&store, &ai, text_request("Chlorophyll captures light.")).unwrap();
+        assert_eq!(result.model, "gemini-2.5-flash");
+        assert_eq!(result.proposal.nodes.len(), 2);
+        assert_eq!(result.project_id, "11111111-1111-4111-8111-111111111111");
+        let json = serde_json::to_string(&result).unwrap();
+        assert!(!json.contains(FAKE_KEY));
+        assert!(!json.contains("position"));
+        assert!(json.contains("tmp_photosynthesis"));
+    }
+
+    #[test]
+    fn analyze_repairs_once_then_returns_the_graph() {
+        let store = MemorySecretStore::new();
+        store.set_api_key(FAKE_KEY).unwrap();
+        let invalid = envelope("```json\n{\"nodes\":[],\"position\":1}\n```");
+        let http = ScriptedHttp::new(vec![Ok(invalid), Ok(envelope(&fixture()))]);
+        let ai = crate::ai::GeminiProvider::new(Box::new(http));
+        let result = analyze_text(&store, &ai, text_request("Photosynthesis.")).unwrap();
+        assert_eq!(result.proposal.edges[0].relation, "parent_of");
+        assert!(!serde_json::to_string(&result).unwrap().contains(FAKE_KEY));
+    }
+
+    #[test]
+    fn analyze_reports_a_useful_error_when_repair_fails() {
+        let store = MemorySecretStore::new();
+        store.set_api_key(FAKE_KEY).unwrap();
+        let http = ScriptedHttp::new(vec![Ok(envelope("not json")), Ok(envelope("not json"))]);
+        let ai = crate::ai::GeminiProvider::new(Box::new(http));
+        let err = analyze_text(&store, &ai, text_request("Photosynthesis.")).unwrap_err();
+        assert_eq!(err.code, crate::error::AppErrorCode::Validation);
+        assert!(err.message.contains("one repair attempt"));
+        assert!(!err.to_invoke_string().contains(FAKE_KEY));
+    }
+
+    #[test]
+    fn analyze_does_not_call_gemini_without_a_key_or_text() {
+        let store = MemorySecretStore::new();
+        let http = ScriptedHttp::new(vec![]);
+        let ai = crate::ai::GeminiProvider::new(Box::new(http));
+        let missing = analyze_text(&store, &ai, text_request("Photosynthesis.")).unwrap_err();
+        assert_eq!(missing.code, crate::error::AppErrorCode::Unconfigured);
+        store.set_api_key(FAKE_KEY).unwrap();
+        let empty = analyze_text(&store, &ai, text_request("   ")).unwrap_err();
+        assert_eq!(empty.code, crate::error::AppErrorCode::Validation);
+        assert!(empty.message.contains("empty"));
     }
 }
