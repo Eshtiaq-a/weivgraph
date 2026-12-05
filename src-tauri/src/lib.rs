@@ -7,7 +7,11 @@ mod state;
 
 pub use error::{AppError, AppErrorCode};
 
-use commands::app_info::get_app_info;
+use commands::{
+    get_app_info, graph_apply_patch, graph_get, graph_redo, graph_undo, project_create,
+    project_delete, project_list, project_open, project_rename, project_set_default_view,
+    source_create_note, source_delete, source_list,
+};
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -25,7 +29,22 @@ pub fn run() {
             app.manage(state::AppState::new(workspace));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_app_info])
+        .invoke_handler(tauri::generate_handler![
+            get_app_info,
+            project_create,
+            project_list,
+            project_open,
+            project_rename,
+            project_delete,
+            project_set_default_view,
+            graph_get,
+            graph_apply_patch,
+            graph_undo,
+            graph_redo,
+            source_create_note,
+            source_list,
+            source_delete,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running WeivGraph");
 }

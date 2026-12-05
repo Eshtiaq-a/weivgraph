@@ -1,1 +1,39 @@
-pub mod app_info;
+mod app_info;
+mod boundary;
+mod graph;
+mod parse;
+mod projects;
+mod sources;
+
+use std::sync::MutexGuard;
+
+use crate::db::Workspace;
+use crate::error::AppError;
+use crate::graph::History;
+use crate::state::AppState;
+
+pub use app_info::get_app_info;
+pub use graph::{graph_apply_patch, graph_get, graph_redo, graph_undo};
+pub use projects::{
+    project_create, project_delete, project_list, project_open, project_rename,
+    project_set_default_view,
+};
+pub use sources::{source_create_note, source_delete, source_list};
+
+pub(crate) fn reject(err: AppError) -> String {
+    err.to_invoke_string()
+}
+
+pub(crate) fn lock_workspace(state: &AppState) -> MutexGuard<'_, Workspace> {
+    state
+        .workspace
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub(crate) fn lock_history(state: &AppState) -> MutexGuard<'_, History> {
+    state
+        .history
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
