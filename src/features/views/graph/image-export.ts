@@ -256,6 +256,9 @@ function composeScene(graph: ScreenGraph, options: ImageExportOptions): ExportSc
       return [];
     }
     const samples = item.route.samples.map(shift);
+    const controls = item.route.controls
+      ? ([shift(item.route.controls[0]), shift(item.route.controls[1])] as [Point, Point])
+      : null;
     const labelBox = item.labelBox
       ? {
           x: item.labelBox.x + offsetX,
@@ -269,7 +272,7 @@ function composeScene(graph: ScreenGraph, options: ImageExportOptions): ExportSc
         id: item.edge.id,
         label: item.edge.label,
         samples,
-        d: pathData(samples, item.edge.curve, item.route.controls?.map(shift) ?? null),
+        d: pathData(samples, item.edge.curve, controls),
         labelBox,
       },
     ];
