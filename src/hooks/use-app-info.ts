@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { parseCommandError } from "@/contracts/errors";
 import { fetchAppInfo } from "@/services/tauri";
 import { useAppStore } from "@/stores/app-store";
 
@@ -23,9 +24,7 @@ export function useAppInfo() {
         }
       } catch (err) {
         if (!cancelled) {
-          const message =
-            err instanceof Error ? err.message : "Failed to reach the WeivGraph host.";
-          setError(message);
+          setError(parseCommandError(err).message);
         }
       }
     }
