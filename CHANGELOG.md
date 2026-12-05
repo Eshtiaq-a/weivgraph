@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - weivgraph product documentation set under `docs/` (requirements, architecture, data model, UI/UX, AI pipeline, security, roadmap, release process).
 - Cursor rules enforcing architecture and coding standards.
 - Tauri 2 + React + TypeScript + Vite application foundation.
-- Tailwind CSS tokens, shadcn/ui `components.json`, Zustand, Zod.
+- Design system: semantic tokens, light/dark/system themes with persistence, reusable UI + layout components, showcase (`docs/DESIGN_SYSTEM.md`).
+- Tailwind CSS + shadcn/ui architecture, Zustand, Zod.
 - ESLint, Prettier, and Vitest tooling.
 - Typed Rust IPC command `get_app_info` with frontend service wrapper.
 - Folder structure under `src/` and `src-tauri/` (including `capabilities/` and `migrations/`).

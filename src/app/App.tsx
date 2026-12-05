@@ -1,10 +1,15 @@
-import { AppShell } from "@/components/layout/app-shell";
-import { FoundationStatus } from "@/features/foundation/foundation-status";
+import { DesignSystemShowcase } from "@/features/design-system/design-system-showcase";
+import { ModalLayer } from "@/components/layout/modal-layer";
+import { NotificationLayer } from "@/components/layout/notification-layer";
+import { ThemeProvider } from "@/components/theme/theme-provider";
 
 export default function App() {
   return (
-    <AppShell>
-      <FoundationStatus />
-    </AppShell>
+    <ThemeProvider>
+      <ModalLayer>
+        <DesignSystemShowcase />
+      </ModalLayer>
+      <NotificationLayer />
+    </ThemeProvider>
   );
 }
