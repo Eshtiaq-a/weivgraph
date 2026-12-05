@@ -1,0 +1,28 @@
+---
+description: weivgraph testing standards (Vitest, fixtures, e2e)
+globs:
+  - tests/**
+  - "**/*.{test,spec}.{ts,tsx}"
+  - src-tauri/**/tests/**
+---
+
+# weivgraph — Testing Rules
+
+## Layers
+
+| Layer | Where | Focus |
+|-------|-------|--------|
+| Unit TS | `src/**/*.test.ts(x)` via Vitest | Zod schemas, adapters, packers (TS), stores |
+| Unit Rust | `src-tauri` `#[cfg(test)]` | Invariants, migrations, extract helpers, proposal validation |
+| Integration / e2e | `tests/` | IPC contracts, analyze fixtures, critical UI flows |
+
+## Requirements
+
+- Important business logic (graph apply, validation, adapters) needs tests.
+- AI: fixture-based only in default CI — **no live Gemini calls**.
+- Do not use mocks as production services; development fixtures must be clearly named (`fixtures/`, `*.fixture.*`).
+- Do not claim a feature complete without running the relevant tests (and manual smoke when UI is involved).
+
+## E2E harness
+
+Final choice TBD (see `docs/ROADMAP.md` D5). Prefer a harness that can exercise the Tauri webview on macOS when available.

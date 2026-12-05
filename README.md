@@ -1,1 +1,107 @@
-# weivgraph
+# WeivGraph
+
+**WeivGraph** is an AI-powered visual knowledge workspace for macOS. Users capture thoughts, screenshots, and documents, then turn them into editable visual knowledge structures (mind maps, trees, knowledge graphs, and concept cards).
+
+This repository currently includes the **Phase 1 / PROMPT 01 foundation**: Tauri 2 + React + TypeScript + Vite, with Tailwind, shadcn/ui preparation, Vitest, ESLint, Prettier, and a typed Rust IPC smoke command. Graph editing, SQLite, and Gemini are intentionally not implemented yet.
+
+## Stack
+
+| Layer | Choice |
+|-------|--------|
+| Shell | Tauri 2 |
+| UI | React + TypeScript + Vite |
+| Styling | Tailwind CSS (+ shadcn/ui ready via `components.json`) |
+| State | Zustand |
+| Validation | Zod |
+| Native | Rust |
+| AI (later) | Google Gemini API via Rust + Keychain |
+| Graph (later) | React Flow / XYFlow + ELK.js |
+| DB (later) | SQLite |
+
+## Prerequisites (macOS)
+
+- [Node.js](https://nodejs.org/) 20+ and [pnpm](https://pnpm.io/)
+- [Rust](https://rustup.rs/) stable
+- Xcode Command Line Tools
+- Tauri Linux/macOS prerequisites: https://tauri.app/start/prerequisites/
+
+## Setup
+
+```bash
+pnpm install
+```
+
+## Development
+
+```bash
+# Native desktop window (recommended)
+pnpm tauri:dev
+
+# Frontend only (Vite). Tauri IPC will fail in a plain browser — expected.
+pnpm dev
+```
+
+## Checks
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+# or all of the above:
+pnpm check
+```
+
+Rust unit tests:
+
+```bash
+cd src-tauri && cargo test
+```
+
+## Production build
+
+```bash
+pnpm tauri:build
+```
+
+Artifacts are produced under `src-tauri/target/release/bundle/`.
+
+## Repository layout
+
+```
+weivgraph/
+├── .cursor/rules/       # Agent / contributor rules
+├── docs/                # Product & architecture specs
+├── src/                 # React frontend
+│   ├── app/
+│   ├── components/
+│   ├── features/
+│   ├── hooks/
+│   ├── lib/
+│   ├── services/        # Typed IPC clients (no secrets)
+│   ├── stores/
+│   ├── types/
+│   └── utils/
+├── src-tauri/           # Tauri + Rust host
+│   ├── capabilities/
+│   ├── migrations/      # Reserved for SQLite (later)
+│   └── src/commands/
+├── tests/
+├── components.json      # shadcn/ui config
+└── package.json
+```
+
+## Documentation
+
+See [`docs/`](docs/) — especially [PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md), [SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md), and [ROADMAP.md](docs/ROADMAP.md).
+
+## Architecture notes (foundation)
+
+- Frontend never holds Gemini API keys or touches SQLite/filesystem directly.
+- IPC goes through typed services (`src/services`) validated with Zod.
+- Business/host logic stays in Rust command modules under `src-tauri/src/commands`.
+- `components/ui` is reserved for shadcn-generated primitives.
+
+## License
+
+TBD.

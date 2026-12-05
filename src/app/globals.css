@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+/* Semantic tokens for WeivGraph (light / dark). Expand in design-system phase. */
+:root {
+  --background: #f7f7f5;
+  --foreground: #171717;
+  --muted: #f0efec;
+  --muted-foreground: #6b6b66;
+  --card: #ffffff;
+  --card-foreground: #171717;
+  --border: #e4e2dc;
+  --ring: #3d6b5a;
+  --primary: #2f5d4c;
+  --primary-foreground: #f7faf8;
+  --accent: #e8f0ec;
+  --accent-foreground: #1f3d32;
+  --destructive: #b42318;
+  --destructive-foreground: #fff7f6;
+  --radius: 0.625rem;
+}
+
+.dark {
+  --background: #141513;
+  --foreground: #f2f1ec;
+  --muted: #1e1f1c;
+  --muted-foreground: #a3a29a;
+  --card: #1a1b18;
+  --card-foreground: #f2f1ec;
+  --border: #2c2d28;
+  --ring: #7eb39a;
+  --primary: #7eb39a;
+  --primary-foreground: #0f1a15;
+  --accent: #243029;
+  --accent-foreground: #d7ebe1;
+  --destructive: #f97066;
+  --destructive-foreground: #1a0908;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --radius-lg: var(--radius);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    margin: 0;
+    font-family:
+      "SF Pro Text",
+      "Segoe UI",
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      sans-serif;
+  }
+}

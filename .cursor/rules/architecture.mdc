@@ -1,0 +1,41 @@
+---
+description: weivgraph architecture boundaries — KnowledgeGraph, IPC, pipelines
+globs:
+  - src/**
+  - src-tauri/**
+  - docs/SYSTEM_ARCHITECTURE.md
+  - docs/DATA_MODEL.md
+  - docs/AI_PIPELINE.md
+---
+
+# weivgraph — Architecture Rules
+
+## Boundaries
+
+1. `src/` — UI, Zustand ephemeral state, Zod at TS boundaries, XYFlow **adapters**, ELK layout calls.
+2. `src-tauri/` — SQLite, Keychain, FS, extractors, AI HTTP, domain mutations, undo.
+3. Docs define contracts; update docs when intentionally changing them.
+
+## KnowledgeGraph
+
+- Central aggregate: concept nodes + relation edges (+ per-view layouts).
+- **Forbidden:** persisting or treating React Flow `Node`/`Edge` as the domain model.
+- Map through `lib/xyflow-adapter` (or equivalent) only.
+- IDs are UUIDs allocated in Rust when committing.
+
+## Pipelines
+
+- **Extract** (PDF/DOCX/image text) → no provider calls.
+- **AI analyze** → Rust only; returns validated `GraphProposal`.
+- **Apply** → domain commands; undoable.
+- **Render** → view projections; never call the AI provider from view code.
+
+## IPC
+
+- Narrow typed commands; structured errors.
+- Patches over full-graph chatter for frequent updates.
+
+## Performance
+
+- Keep layout/hit-testing from blocking the UI thread when feasible.
+- Cap and test with realistic MVP graph sizes before optimizing for 10k+ nodes.

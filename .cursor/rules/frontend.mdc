@@ -1,0 +1,33 @@
+---
+description: weivgraph frontend conventions (React, Vite, XYFlow, Zustand)
+globs:
+  - src/**
+  - "**/*.{tsx,ts,css}"
+---
+
+# weivgraph — Frontend Rules
+
+## Stack usage
+
+- React + TypeScript (strict) + Vite.
+- Tailwind CSS + shadcn/ui for chrome (dialogs, forms, inspector) — not for inventing a second design system.
+- XYFlow/React Flow only inside view/adapter modules.
+- ELK.js for layout; do not bake ELK results into the domain schema except as `layouts` positions.
+- Zustand for UI state only — not a second persistence layer.
+- Zod for parsing IPC/AI-shaped data on the TS side.
+
+## Structure
+
+Prefer feature folders: `features/views/*`, `features/sources`, `features/ai-review`, `features/editor`, `lib/knowledge-graph`, `lib/xyflow-adapter`, `lib/ipc`, `stores/`.
+
+Avoid oversized components; one responsibility per module.
+
+## UX
+
+Follow `docs/UI_UX_SPECIFICATION.md`. Support light and dark themes. Four view modes share one graph identity. Manual edit always available. AI apply goes through review/accept — no silent mutation.
+
+## Hygiene
+
+- No `any` without justification.
+- No API keys, Keychain secrets, or raw FS access from the renderer.
+- Do not replace working adapters with one-off canvas hacks.
