@@ -2,7 +2,7 @@
 
 **WeivGraph** is an AI-powered visual knowledge workspace for macOS. Users capture thoughts, screenshots, and documents, then turn them into editable visual knowledge structures (mind maps, trees, knowledge graphs, and concept cards).
 
-This repository currently includes the **PROMPT 01 foundation** plus the **PROMPT 02 design system**: Tauri 2 + React + TypeScript + Vite, semantic tokens, light/dark/system themes, reusable UI/layout components, and an in-app design showcase. Graph editing, SQLite, and Gemini are intentionally not implemented yet.
+This repository currently includes the desktop foundation, design system, and **PROMPT 03 product UI**: dashboard, local workspace management, creation flow (thoughts / images / documents), and settings. Graph editing, SQLite, and Gemini generation are intentionally not implemented yet.
 
 Design system details: [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md).
 

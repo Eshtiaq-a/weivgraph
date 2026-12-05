@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cursor rules enforcing architecture and coding standards.
 - Tauri 2 + React + TypeScript + Vite application foundation.
 - Design system: semantic tokens, light/dark/system themes with persistence, reusable UI + layout components, showcase (`docs/DESIGN_SYSTEM.md`).
+- Dashboard, collapsible sidebar, workspace CRUD (local), creation flow, settings UI, typed generation request model (no AI call).
 - Tailwind CSS + shadcn/ui architecture, Zustand, Zod.
 - ESLint, Prettier, and Vitest tooling.
 - Typed Rust IPC command `get_app_info` with frontend service wrapper.
