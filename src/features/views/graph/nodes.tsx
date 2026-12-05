@@ -75,6 +75,16 @@ export function CardFlowNode({ data, selected }: NodeProps<GraphFlowNode>) {
         selected ? "border-primary ring-ring ring-2" : "border-border",
       )}
     >
+      <Handle
+        type="target"
+        position={Position.Top}
+        className="!bg-primary !size-2 !border-0"
+      />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        className="!bg-primary !size-2 !border-0"
+      />
       <div className="flex items-start justify-between gap-2">
         <div className="truncate text-sm font-semibold">{data.label}</div>
         <Badge variant={KIND_VARIANT[data.kind]} className="shrink-0 capitalize">
