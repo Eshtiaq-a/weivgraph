@@ -28,6 +28,7 @@ export {
   aiSetCredentialRequestSchema,
   analyzeRequestResponseSchema,
   analyzeResultResponseSchema,
+  analyzeTextRequestSchema,
   commandNamesMatchMap,
   connectionTestResultSchema,
   credentialClearedResultSchema,
