@@ -1,0 +1,35 @@
+---
+description: Tauri/Rust backend conventions for WeivGraph
+globs:
+  - src-tauri/**
+---
+
+# Backend Rules
+
+## Role
+
+`src-tauri/` is the trusted native host: SQLite, filesystem, OS integration, heavy graph ops, and AI pipeline entrypoints.
+
+## Commands
+
+- Every IPC command is validated (types + invariants) before mutating state.
+- Return structured errors the frontend can display; never panic across the FFI boundary for expected failures.
+- Keep command names stable; deprecate rather than rename silently.
+
+## Persistence
+
+- SQLite is the project store. Migrations live with the Rust crate and are versioned.
+- Schema changes update `docs/DATA_MODEL.md` in the same PR.
+- User projects are files/folders the user owns — no silent cloud upload.
+
+## Safety
+
+- Path handling: resolve within allowed project/app data directories; reject path traversal.
+- Secrets for AI providers stay in the OS keychain / secure storage — never plain config in the project file.
+- Follow `docs/SECURITY.md`.
+
+## Rust style
+
+- Prefer clear modules (`commands/`, `db/`, `graph/`, `ai/`) over a single large `lib.rs`.
+- Use `serde` for IPC and DB DTOs.
+- Add unit tests next to algorithms (layout, import parsers); use `tests/` for end-to-end flows.

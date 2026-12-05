@@ -1,0 +1,31 @@
+---
+description: Testing expectations for WeivGraph
+globs:
+  - tests/**
+  - "**/*.{test,spec}.{ts,tsx}"
+  - src-tauri/**/tests/**
+---
+
+# Testing Rules
+
+## Layers
+
+| Layer | Location | Focus |
+|-------|----------|--------|
+| Unit (TS) | colocated `*.test.ts(x)` under `src/` | pure helpers, reducers, formatters |
+| Unit (Rust) | `src-tauri` module tests | layout, parsers, DB migrations |
+| Integration / e2e | `tests/` | IPC contracts, import/export, critical UI flows |
+
+## Expectations
+
+- New commands and migrations need at least one regression test.
+- Graph mutations that affect undo/redo must cover both apply and invert paths.
+- Prefer deterministic fixtures in `tests/fixtures/` over live network or LLM calls.
+- AI pipeline tests use recorded fixtures / mocks; do not call paid APIs in CI.
+
+## CI
+
+- Fast unit suites run on every PR.
+- Heavier e2e may be nightly or labeled; document any skipped suite in the PR.
+
+See `docs/RELEASE_PROCESS.md` for release gating.

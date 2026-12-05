@@ -1,0 +1,46 @@
+---
+description: Core project context for WeivGraph — always apply
+alwaysApply: true
+---
+
+# WeivGraph Project Rules
+
+WeivGraph is a **macOS-native graph application** for creating, exploring, and analyzing graphs (knowledge graphs, networks, relationship maps). It ships as a desktop app via **Tauri 2**.
+
+## Stack
+
+| Layer | Technology |
+|-------|------------|
+| Shell | Tauri 2 (Rust) |
+| UI | TypeScript + React (in `src/`) |
+| Native / IPC | Rust in `src-tauri/` |
+| Persistence | Local SQLite (via Rust) |
+| AI | Optional local / API-backed pipeline (see `docs/AI_PIPELINE.md`) |
+
+## Source of truth
+
+- Product intent → `docs/PRODUCT_REQUIREMENTS.md`
+- Architecture → `docs/SYSTEM_ARCHITECTURE.md`
+- Schema → `docs/DATA_MODEL.md`
+- UI/UX → `docs/UI_UX_SPECIFICATION.md`
+- Security → `docs/SECURITY.md`
+
+Prefer editing docs when product decisions change; keep code aligned with those docs.
+
+## Working agreements
+
+- Target **macOS first** (Apple Silicon + Intel). Do not block the Mac build for other platforms unless asked.
+- Keep the app **offline-capable** for core graph CRUD and layout. AI features may require network and must degrade gracefully.
+- Prefer small, reviewable PRs. Update `CHANGELOG.md` for user-visible changes.
+- Do not commit secrets, API keys, or personal graph data.
+- When unsure about product behavior, check `docs/` before inventing new flows.
+
+## Repository layout
+
+```
+.cursor/rules/   # Agent and contributor rules
+docs/            # Product and engineering specs
+src/             # Frontend (React/TS)
+src-tauri/       # Tauri + Rust backend
+tests/           # Cross-cutting / e2e / integration tests
+```

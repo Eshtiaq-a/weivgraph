@@ -1,0 +1,34 @@
+---
+description: Architecture boundaries and module ownership for WeivGraph
+globs:
+  - src/**
+  - src-tauri/**
+  - docs/SYSTEM_ARCHITECTURE.md
+  - docs/DATA_MODEL.md
+---
+
+# Architecture Rules
+
+## Boundaries
+
+1. **Frontend (`src/`)** owns rendering, interaction, and ephemeral UI state. It talks to the native layer only through Tauri commands/events — never direct SQLite or filesystem access from the webview.
+2. **Backend (`src-tauri/`)** owns persistence, file import/export, layout algorithms that must be fast/native, and AI orchestration stubs. Expose a narrow, typed command surface.
+3. **Docs (`docs/`)** own the intended contracts. If code and docs disagree, update both in the same change when behavior is intentional.
+
+## Graph domain
+
+- Core entities: `Graph`, `Node`, `Edge`, `Viewport`, `Layout`, `Project`.
+- IDs are stable UUIDs generated in Rust when persisting.
+- Mutations go through commands (`create_node`, `update_edge`, …) so undo/redo and sync hooks stay centralized.
+
+## Performance
+
+- Large graphs (10k+ nodes): keep layout and hit-testing off the UI thread where possible; stream or virtualize rendering.
+- Avoid shipping the full graph over IPC on every frame — prefer incremental patches and viewport queries.
+
+## Dependencies
+
+- Add native crates only when the frontend cannot meet the need (perf, OS APIs, security).
+- Prefer well-maintained, audited crates for crypto, SQLite, and serialization.
+
+See `docs/SYSTEM_ARCHITECTURE.md` for diagrams and module maps.

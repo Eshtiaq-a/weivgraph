@@ -1,0 +1,37 @@
+---
+description: Frontend (React/TypeScript) conventions for WeivGraph
+globs:
+  - src/**
+  - "**/*.{tsx,ts,css}"
+---
+
+# Frontend Rules
+
+## Structure
+
+- `src/` is the Tauri webview UI.
+- Prefer feature folders (e.g. `src/features/canvas/`, `src/features/inspector/`) over deep type-only dumps.
+- Shared primitives live under `src/components/` or `src/ui/` only when reused by multiple features.
+
+## UI / UX
+
+- Follow `docs/UI_UX_SPECIFICATION.md`.
+- Canvas is the primary surface: keep chrome minimal; inspector and search are secondary.
+- Respect macOS conventions: native menu bar via Tauri, keyboard shortcuts, traffic-light safe areas.
+- Prefer CSS variables for theme tokens; support light and dark appearance that tracks system preference unless the user overrides.
+
+## State & data
+
+- Server/source-of-truth graph state comes from Tauri commands; do not invent a parallel persistence layer in the browser.
+- Use optimistic UI carefully: confirm write failures and roll back.
+- Keep selection, hover, and transient transform state local to the canvas feature.
+
+## TypeScript
+
+- Strict TypeScript; no implicit `any`.
+- Share IPC types with the Rust command layer via a single generated or hand-maintained types module — do not duplicate payload shapes ad hoc.
+
+## Design constraints (product UI)
+
+- Avoid generic “AI dashboard” layouts for the main window.
+- Canvas-first composition; brand/product presence should remain clear in empty and loading states.
