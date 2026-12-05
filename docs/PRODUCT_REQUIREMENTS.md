@@ -1,59 +1,112 @@
-# Product Requirements — WeivGraph
+# Product Requirements — MindFlow
+
+**Product name:** MindFlow  
+**GitHub repository:** `Eshtiaq-a/weivgraph` (legacy / working repo name; product branding is MindFlow)  
+**Platform:** macOS first (Apple Silicon + Intel), desktop via Tauri 2
 
 ## Vision
 
-WeivGraph is a **macOS-native desktop app** for building and exploring graphs: knowledge maps, relationship networks, org charts, and similar node–edge structures. It prioritizes fluid canvas interaction, local-first storage, and optional AI assistance for structuring and explaining graphs.
+MindFlow is an **AI-powered visual knowledge management** application for macOS. It transforms unstructured information into structured, meaningful, **editable** visual knowledge.
+
+Users feed MindFlow raw material. MindFlow extracts concepts, facts, and relationships, then presents them as visual structures the user can refine by hand.
 
 ## Problem
 
-Existing graph tools are either heavy web apps (latency, browser chrome, weak offline), niche research tools (steep learning curve), or general whiteboards that treat graphs as drawings rather than data. Users who think in relationships need a fast native surface with a real graph model underneath.
+Notes, screenshots, PDFs, and documents stay trapped as linear text or opaque files. Existing tools either:
 
-## Goals (v1)
+- leave extraction to the user (whiteboards, manual mind maps), or
+- produce AI summaries that are not editable graph structures, or
+- run primarily in the browser with weak local-first guarantees.
 
-1. Create, edit, and navigate medium-sized graphs (up to ~10k nodes) smoothly on Apple Silicon Macs.
-2. Persist projects locally with reliable save / open / recent files.
-3. Import and export common formats (at minimum: JSON graph, GraphML or CSV nodes/edges).
-4. Provide layout modes (force-directed, hierarchical, manual) with undo/redo.
-5. Optional AI helpers: suggest labels, cluster nodes, summarize neighborhoods — offline or API-backed, user-controlled.
+MindFlow bridges capture → AI structuring → native visual editing on the Mac, with data staying local by default.
 
-## Non-goals (v1)
+## Inputs (sources)
 
-- Multiplayer realtime collaboration
-- Mobile / iOS companion
-- Hosted cloud graph database as the default store
-- Full business-intelligence dashboards
+| Priority | Source | v1 intent |
+|----------|--------|-----------|
+| P0 | Typed thoughts and notes | First-class |
+| P0 | Screenshots and images | OCR / vision via AI pipeline |
+| P0 | PDF documents | Text (+ optional page images) extraction |
+| P1 | DOCX documents | Text extraction |
+| Later | Video transcripts | Deferred; schema should not block |
+
+## Core outputs — visualization modes
+
+MindFlow must support **four** views over the same underlying `KnowledgeGraph`:
+
+1. **Mind Map** — radial / organic concept expansion from a central topic
+2. **Hierarchical Tree** — parent–child outline structure
+3. **Connected Knowledge Graph** — free-form multi-relational graph
+4. **Concept Cards** — card grid / stack focused on concepts and facts (less spatial wiring)
+
+The user must be able to **manually edit** any generated structure (nodes, edges, labels, layout positions where applicable). AI never owns the graph after generation; it proposes, the user (or explicit accept flow) commits.
+
+## Goals (MVP)
+
+1. Create a local project, paste/type notes, run AI structuring, get an editable knowledge graph.
+2. Switch among the four visualization modes without losing the canonical graph data.
+3. Import PDF and images into a project; extract text/signals; analyze into graph proposals.
+4. Persist projects locally (SQLite); reopen with fidelity.
+5. Store AI credentials in **macOS Keychain**; never in frontend bundles or project files.
+6. Dark and light appearance.
+
+## Non-goals (MVP)
+
+- Realtime multiplayer collaboration
+- Cloud-hosted primary database
+- iOS / iPad companion
+- Training custom models on user data
+- Full PDF layout fidelity / desktop publishing
+- Video ingestion (transcripts only in a later release)
 
 ## Personas
 
-| Persona | Need |
-|---------|------|
-| Knowledge worker | Map notes, people, and concepts; find paths and clusters |
-| Analyst | Import tabular/network data; inspect structure; export results |
-| Builder / researcher | Prototype graph UIs and algorithms on real local data |
+| Persona | Job to be done |
+|---------|----------------|
+| Student / researcher | Turn papers and notes into a revisable concept map |
+| Knowledge worker | Capture meeting notes and screenshots into linked concepts |
+| Writer / strategist | Explore idea relationships before committing to prose |
 
-## Core user journeys
+## Success criteria (qualitative)
 
-1. **Blank project** → add nodes/edges on canvas → save `.weiv` project → reopen later.
-2. **Import CSV/JSON** → auto-layout → filter / search → export.
-3. **Select neighborhood** → ask AI for summary or suggested links → accept/reject edits.
-4. **Large graph** → pan/zoom, minimap, lod labels → stay responsive.
+- A new user can go from blank project → notes → first mind map in under five minutes (with API key configured).
+- Generated graphs are editable; undo works for AI apply and manual edits.
+- Offline: open/edit/save existing projects without network; AI actions fail clearly when offline/unconfigured.
+- No API keys visible in renderer process memory dumps via shipped frontend code (keys stay in Rust/Keychain path).
 
-## Success metrics (qualitative for early versions)
+## Confirmed stack (product decisions)
 
-- Time-to-first-node under 30 seconds for a new user
-- Open → edit → save round-trip feels instant for graphs under 1k nodes
-- No unexplained data loss; crash recovery restores last autosave
+| Concern | Choice |
+|---------|--------|
+| Shell | Tauri 2 |
+| UI | React + TypeScript + Vite |
+| Styling | Tailwind CSS + shadcn/ui |
+| Graph rendering | React Flow / XYFlow |
+| Layout | ELK.js |
+| Client state | Zustand |
+| Validation | Zod |
+| DB | SQLite (via Rust) |
+| Native | Rust |
+| Secrets | macOS Keychain |
+| Tests | Vitest (+ e2e harness TBD) |
+| Themes | Light + dark |
+| Storage model | Local-first |
+| VCS | GitHub |
 
-## Platforms
+## Open product decisions
 
-- **Primary:** macOS 13+ (Apple Silicon and Intel)
-- Later: evaluate Windows/Linux via Tauri only after Mac UX is solid
+Documented in [ROADMAP.md](ROADMAP.md) § Unresolved decisions. Critical ones affecting MVP:
+
+- **AI provider:** brief states both Gemini and OpenAI — **must choose one primary** for v1 (adapter pattern will still allow a second later).
+- **Product vs repo name:** ship as MindFlow; decide whether to rename the GitHub repo.
+- **Project file format:** single-file vs directory package.
+- **OCR strategy for images:** on-device vs provider vision API.
 
 ## Related docs
 
-- Architecture: `SYSTEM_ARCHITECTURE.md`
-- Data: `DATA_MODEL.md`
-- UI: `UI_UX_SPECIFICATION.md`
-- AI: `AI_PIPELINE.md`
-- Security: `SECURITY.md`
-- Roadmap: `ROADMAP.md`
+- Architecture → `SYSTEM_ARCHITECTURE.md`
+- Schema → `DATA_MODEL.md`
+- UI → `UI_UX_SPECIFICATION.md`
+- AI → `AI_PIPELINE.md`
+- Security → `SECURITY.md`
+- Delivery → `ROADMAP.md`, `RELEASE_PROCESS.md`

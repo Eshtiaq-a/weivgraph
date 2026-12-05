@@ -1,35 +1,38 @@
 ---
-description: Tauri/Rust backend conventions for WeivGraph
+description: MindFlow Rust/Tauri backend conventions
 globs:
   - src-tauri/**
 ---
 
-# Backend Rules
+# MindFlow — Backend Rules
 
-## Role
+## Ownership
 
-`src-tauri/` is the trusted native host: SQLite, filesystem, OS integration, heavy graph ops, and AI pipeline entrypoints.
+`src-tauri/` is the trusted host: SQLite, filesystem, Keychain, document extraction, AI provider HTTP, graph mutations, undo.
 
 ## Commands
 
-- Every IPC command is validated (types + invariants) before mutating state.
-- Return structured errors the frontend can display; never panic across the FFI boundary for expected failures.
-- Keep command names stable; deprecate rather than rename silently.
+- Validate all inputs; return structured errors; do not panic across IPC for expected failures.
+- Group commands: `project_*`, `source_*`, `graph_*`, `ai_*`, `secrets_*`.
+- Keep names stable; deprecate carefully.
+
+## Modules
+
+Prefer `commands/`, `db/`, `graph/`, `extract/`, `ai/`, `secrets/`, `app/` over a monolithic `lib.rs`.
+
+## AI & secrets
+
+- Read API keys only from Keychain via `secrets`.
+- Never log secrets or full Authorization headers.
+- Provider-specific code behind an `AiProvider` trait; primary vendor is an open product decision.
+- Validate model output before returning proposals to the UI or applying patches.
+
+## Extraction
+
+- `extract` produces text/blocks only — no LLM calls.
+- Use safe parsing; size-limit inputs; record `extract_status` / errors on sources.
 
 ## Persistence
 
-- SQLite is the project store. Migrations live with the Rust crate and are versioned.
-- Schema changes update `docs/DATA_MODEL.md` in the same PR.
-- User projects are files/folders the user owns — no silent cloud upload.
-
-## Safety
-
-- Path handling: resolve within allowed project/app data directories; reject path traversal.
-- Secrets for AI providers stay in the OS keychain / secure storage — never plain config in the project file.
-- Follow `docs/SECURITY.md`.
-
-## Rust style
-
-- Prefer clear modules (`commands/`, `db/`, `graph/`, `ai/`) over a single large `lib.rs`.
-- Use `serde` for IPC and DB DTOs.
-- Add unit tests next to algorithms (layout, import parsers); use `tests/` for end-to-end flows.
+- SQLite + versioned migrations; update `docs/DATA_MODEL.md` with schema changes.
+- Parameterized queries only.

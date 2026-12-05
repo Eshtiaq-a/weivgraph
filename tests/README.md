@@ -1,19 +1,7 @@
-# Tests (`tests/`)
+# Tests (`tests/`) — MindFlow
 
-Cross-cutting integration and end-to-end tests for WeivGraph.
+Integration / e2e and shared fixtures. Unit tests colocated under `src/` (Vitest) and `src-tauri` (Rust).
 
-## Planned layout
+Planned: `fixtures/` (sample sources, AI proposal JSON), IPC contract tests, e2e flows once the harness (D5) is chosen.
 
-```
-tests/
-├── fixtures/          # Sample graphs, import files, AI fixtures
-├── ipc/               # Command contract tests
-└── e2e/               # Critical UI flows (when harness exists)
-```
-
-Unit tests live next to code (`src/**/*.test.ts(x)`, Rust `#[cfg(test)]`). See `.cursor/rules/testing.mdc` and `docs/RELEASE_PROCESS.md`.
-
-## Fixtures policy
-
-- Prefer deterministic checked-in samples.
-- Do not call live LLM APIs in default CI; use recorded fixtures under `fixtures/ai/`.
+No live AI provider calls in default CI. See `.cursor/rules/testing.mdc`.

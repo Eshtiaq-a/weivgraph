@@ -1,37 +1,33 @@
 ---
-description: Frontend (React/TypeScript) conventions for WeivGraph
+description: MindFlow frontend conventions (React, Vite, XYFlow, Zustand)
 globs:
   - src/**
   - "**/*.{tsx,ts,css}"
 ---
 
-# Frontend Rules
+# MindFlow — Frontend Rules
+
+## Stack usage
+
+- React + TypeScript (strict) + Vite.
+- Tailwind CSS + shadcn/ui for chrome (dialogs, forms, inspector) — not for inventing a second design system.
+- XYFlow/React Flow only inside view/adapter modules.
+- ELK.js for layout; do not bake ELK results into the domain schema except as `layouts` positions.
+- Zustand for UI state only — not a second persistence layer.
+- Zod for parsing IPC/AI-shaped data on the TS side.
 
 ## Structure
 
-- `src/` is the Tauri webview UI.
-- Prefer feature folders (e.g. `src/features/canvas/`, `src/features/inspector/`) over deep type-only dumps.
-- Shared primitives live under `src/components/` or `src/ui/` only when reused by multiple features.
+Prefer feature folders: `features/views/*`, `features/sources`, `features/ai-review`, `features/editor`, `lib/knowledge-graph`, `lib/xyflow-adapter`, `lib/ipc`, `stores/`.
 
-## UI / UX
+Avoid oversized components; one responsibility per module.
 
-- Follow `docs/UI_UX_SPECIFICATION.md`.
-- Canvas is the primary surface: keep chrome minimal; inspector and search are secondary.
-- Respect macOS conventions: native menu bar via Tauri, keyboard shortcuts, traffic-light safe areas.
-- Prefer CSS variables for theme tokens; support light and dark appearance that tracks system preference unless the user overrides.
+## UX
 
-## State & data
+Follow `docs/UI_UX_SPECIFICATION.md`. Support light and dark themes. Four view modes share one graph identity. Manual edit always available. AI apply goes through review/accept — no silent mutation.
 
-- Server/source-of-truth graph state comes from Tauri commands; do not invent a parallel persistence layer in the browser.
-- Use optimistic UI carefully: confirm write failures and roll back.
-- Keep selection, hover, and transient transform state local to the canvas feature.
+## Hygiene
 
-## TypeScript
-
-- Strict TypeScript; no implicit `any`.
-- Share IPC types with the Rust command layer via a single generated or hand-maintained types module — do not duplicate payload shapes ad hoc.
-
-## Design constraints (product UI)
-
-- Avoid generic “AI dashboard” layouts for the main window.
-- Canvas-first composition; brand/product presence should remain clear in empty and loading states.
+- No `any` without justification.
+- No API keys, Keychain secrets, or raw FS access from the renderer.
+- Do not replace working adapters with one-off canvas hacks.

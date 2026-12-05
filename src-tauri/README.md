@@ -1,22 +1,7 @@
-# Native host (`src-tauri/`)
+# Native host (`src-tauri/`) — MindFlow
 
-Tauri 2 + Rust backend for WeivGraph: IPC commands, SQLite, import/export, OS integration, AI orchestration.
+Tauri 2 + Rust. **Not bootstrapped yet.**
 
-## Planned layout
+Planned responsibilities: IPC commands, SQLite, Keychain secrets, PDF/DOCX/image extraction, AI provider HTTP, `KnowledgeGraph` mutations and undo.
 
-```
-src-tauri/
-├── src/
-│   ├── main.rs
-│   ├── lib.rs
-│   ├── commands/
-│   ├── db/
-│   ├── graph/
-│   ├── io/
-│   ├── ai/
-│   └── app/
-├── Cargo.toml
-└── tauri.conf.json
-```
-
-The Tauri project files will be generated when the app shell is initialized. Follow `.cursor/rules/backend.mdc`, `docs/SYSTEM_ARCHITECTURE.md`, and `docs/DATA_MODEL.md`.
+See `docs/SYSTEM_ARCHITECTURE.md`, `docs/AI_PIPELINE.md`, `docs/SECURITY.md`, and `.cursor/rules/backend.mdc`.

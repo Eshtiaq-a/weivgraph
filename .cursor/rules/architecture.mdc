@@ -1,34 +1,41 @@
 ---
-description: Architecture boundaries and module ownership for WeivGraph
+description: MindFlow architecture boundaries — KnowledgeGraph, IPC, pipelines
 globs:
   - src/**
   - src-tauri/**
   - docs/SYSTEM_ARCHITECTURE.md
   - docs/DATA_MODEL.md
+  - docs/AI_PIPELINE.md
 ---
 
-# Architecture Rules
+# MindFlow — Architecture Rules
 
 ## Boundaries
 
-1. **Frontend (`src/`)** owns rendering, interaction, and ephemeral UI state. It talks to the native layer only through Tauri commands/events — never direct SQLite or filesystem access from the webview.
-2. **Backend (`src-tauri/`)** owns persistence, file import/export, layout algorithms that must be fast/native, and AI orchestration stubs. Expose a narrow, typed command surface.
-3. **Docs (`docs/`)** own the intended contracts. If code and docs disagree, update both in the same change when behavior is intentional.
+1. `src/` — UI, Zustand ephemeral state, Zod at TS boundaries, XYFlow **adapters**, ELK layout calls.
+2. `src-tauri/` — SQLite, Keychain, FS, extractors, AI HTTP, domain mutations, undo.
+3. Docs define contracts; update docs when intentionally changing them.
 
-## Graph domain
+## KnowledgeGraph
 
-- Core entities: `Graph`, `Node`, `Edge`, `Viewport`, `Layout`, `Project`.
-- IDs are stable UUIDs generated in Rust when persisting.
-- Mutations go through commands (`create_node`, `update_edge`, …) so undo/redo and sync hooks stay centralized.
+- Central aggregate: concept nodes + relation edges (+ per-view layouts).
+- **Forbidden:** persisting or treating React Flow `Node`/`Edge` as the domain model.
+- Map through `lib/xyflow-adapter` (or equivalent) only.
+- IDs are UUIDs allocated in Rust when committing.
+
+## Pipelines
+
+- **Extract** (PDF/DOCX/image text) → no provider calls.
+- **AI analyze** → Rust only; returns validated `GraphProposal`.
+- **Apply** → domain commands; undoable.
+- **Render** → view projections; never call the AI provider from view code.
+
+## IPC
+
+- Narrow typed commands; structured errors.
+- Patches over full-graph chatter for frequent updates.
 
 ## Performance
 
-- Large graphs (10k+ nodes): keep layout and hit-testing off the UI thread where possible; stream or virtualize rendering.
-- Avoid shipping the full graph over IPC on every frame — prefer incremental patches and viewport queries.
-
-## Dependencies
-
-- Add native crates only when the frontend cannot meet the need (perf, OS APIs, security).
-- Prefer well-maintained, audited crates for crypto, SQLite, and serialization.
-
-See `docs/SYSTEM_ARCHITECTURE.md` for diagrams and module maps.
+- Keep layout/hit-testing from blocking the UI thread when feasible.
+- Cap and test with realistic MVP graph sizes before optimizing for 10k+ nodes.

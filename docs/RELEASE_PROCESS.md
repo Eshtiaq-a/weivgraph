@@ -1,39 +1,41 @@
-# Release Process — WeivGraph
+# Release Process — MindFlow
 
 ## Versioning
 
 - Semantic Versioning: `MAJOR.MINOR.PATCH`
-- App version lives in `src-tauri/tauri.conf.json` (and package manifest once present)
-- User-facing notes go in `CHANGELOG.md`
+- Keep app version aligned across the Vite/frontend package manifest and `src-tauri/tauri.conf.json` once the shell exists
+- Record user-visible changes in `CHANGELOG.md`
 
 ## Branching
 
-- `main` — stable, releasable
-- Feature branches: `cursor/<description>-NNNN` or team convention
-- Releases tagged `vX.Y.Z`
+- `main` — releasable history
+- Feature work on short-lived branches (e.g. `cursor/<description>-6a28`)
+- Release tags: `vX.Y.Z`
 
 ## Pre-release checklist
 
-1. Docs and code agree for shipped features
-2. Unit tests green; critical `tests/` flows green
-3. Manual smoke on macOS (Apple Silicon required; Intel when available): open, edit, save, reopen, import sample
-4. No secrets in the tree or release artifacts
-5. `CHANGELOG.md` updated under `[X.Y.Z]`
+1. Docs match shipped behavior (especially AI, security, and data model).
+2. Vitest (and e2e when present) green for the release commit.
+3. Manual macOS smoke:
+   - New project → add note → (if AI configured) analyze → edit → save → reopen
+   - Theme light/dark
+   - Mode switch across implemented views
+4. Confirm no API keys, Keychain dumps, or personal documents in the repo or artifacts.
+5. `CHANGELOG.md` has a section for `X.Y.Z`.
 
-## Build & sign (macOS)
+## Build & notarization (macOS)
 
-1. Produce Tauri release build
+1. Production Tauri build
 2. Sign with Developer ID Application
 3. Notarize with Apple
-4. Attach artifacts to the GitHub Release
+4. Publish GitHub Release with DMG/app artifact and changelog notes
 
-Exact signing identities and CI secrets are maintained outside this repo (team password manager / CI secrets). Do not commit `.p12` files or notary credentials.
+Signing material lives in CI secrets / the developer’s secure storage — **never** commit `.p12`, notary credentials, or API keys.
 
-## Hotfixes
+## Hotfix
 
-- Branch from the release tag, bump PATCH, run the checklist, tag, and release.
+Branch from the release tag, bump PATCH, run the checklist, tag, and publish.
 
 ## Rollback
 
-- GitHub Release can mark a version as pre-release or leave prior `v*` as latest.
-- Document known issues in `CHANGELOG.md`.
+Leave the previous GitHub Release as the recommended download; document known issues under the newer changelog entry.

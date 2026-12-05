@@ -1,46 +1,52 @@
 ---
-description: Core project context for WeivGraph — always apply
+description: MindFlow core product and engineering context — always apply
 alwaysApply: true
 ---
 
-# WeivGraph Project Rules
+# MindFlow — Project Rules
 
-WeivGraph is a **macOS-native graph application** for creating, exploring, and analyzing graphs (knowledge graphs, networks, relationship maps). It ships as a desktop app via **Tauri 2**.
+MindFlow is an **AI-powered visual knowledge management** macOS app (Tauri 2).  
+GitHub repo may be named `weivgraph`; product name is **MindFlow**.
 
-## Stack
+## Mission
 
-| Layer | Technology |
-|-------|------------|
-| Shell | Tauri 2 (Rust) |
-| UI | TypeScript + React (in `src/`) |
-| Native / IPC | Rust in `src-tauri/` |
-| Persistence | Local SQLite (via Rust) |
-| AI | Optional local / API-backed pipeline (see `docs/AI_PIPELINE.md`) |
+Transform unstructured inputs (notes, images, PDF, DOCX; transcripts later) into a structured, **manually editable** `KnowledgeGraph`, shown as:
+
+1. Mind Map  
+2. Hierarchical Tree  
+3. Connected Knowledge Graph  
+4. Concept Cards  
+
+## Stack (do not casually replace)
+
+Tauri 2 · React · TypeScript · Vite · Tailwind · shadcn/ui · XYFlow/React Flow · ELK.js · Zustand · Zod · SQLite · Rust · macOS Keychain · Vitest
 
 ## Source of truth
 
-- Product intent → `docs/PRODUCT_REQUIREMENTS.md`
-- Architecture → `docs/SYSTEM_ARCHITECTURE.md`
-- Schema → `docs/DATA_MODEL.md`
-- UI/UX → `docs/UI_UX_SPECIFICATION.md`
-- Security → `docs/SECURITY.md`
+| Concern | Doc |
+|---------|-----|
+| Product | `docs/PRODUCT_REQUIREMENTS.md` |
+| Architecture | `docs/SYSTEM_ARCHITECTURE.md` |
+| Schema | `docs/DATA_MODEL.md` |
+| UI | `docs/UI_UX_SPECIFICATION.md` |
+| AI | `docs/AI_PIPELINE.md` |
+| Security | `docs/SECURITY.md` |
+| Plan | `docs/ROADMAP.md` |
 
-Prefer editing docs when product decisions change; keep code aligned with those docs.
+## Non-negotiables
 
-## Working agreements
+- Incremental delivery; follow the roadmap; do not build everything at once.
+- No AI API keys in frontend code or git.
+- Sensitive work via Rust commands only.
+- Canonical graph ≠ React Flow model.
+- AI generation ≠ rendering; extraction ≠ AI analysis.
+- Validate AI graph data before apply.
+- Local-first SQLite persistence.
+- Strict TypeScript; explicit errors; tests for important business logic.
+- No mock providers in production paths; fixtures only when clearly labeled.
+- Never claim done without testing.
+- Never commit secrets or personal data.
 
-- Target **macOS first** (Apple Silicon + Intel). Do not block the Mac build for other platforms unless asked.
-- Keep the app **offline-capable** for core graph CRUD and layout. AI features may require network and must degrade gracefully.
-- Prefer small, reviewable PRs. Update `CHANGELOG.md` for user-visible changes.
-- Do not commit secrets, API keys, or personal graph data.
-- When unsure about product behavior, check `docs/` before inventing new flows.
+## Open decisions
 
-## Repository layout
-
-```
-.cursor/rules/   # Agent and contributor rules
-docs/            # Product and engineering specs
-src/             # Frontend (React/TS)
-src-tauri/       # Tauri + Rust backend
-tests/           # Cross-cutting / e2e / integration tests
-```
+Do not silently pick a final AI vendor: Gemini vs OpenAI is unresolved (`docs/ROADMAP.md`). Prefer a provider trait if implementing AI scaffolding early.

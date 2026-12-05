@@ -1,31 +1,28 @@
 ---
-description: Testing expectations for WeivGraph
+description: MindFlow testing standards (Vitest, fixtures, e2e)
 globs:
   - tests/**
   - "**/*.{test,spec}.{ts,tsx}"
   - src-tauri/**/tests/**
 ---
 
-# Testing Rules
+# MindFlow — Testing Rules
 
 ## Layers
 
-| Layer | Location | Focus |
-|-------|----------|--------|
-| Unit (TS) | colocated `*.test.ts(x)` under `src/` | pure helpers, reducers, formatters |
-| Unit (Rust) | `src-tauri` module tests | layout, parsers, DB migrations |
-| Integration / e2e | `tests/` | IPC contracts, import/export, critical UI flows |
+| Layer | Where | Focus |
+|-------|-------|--------|
+| Unit TS | `src/**/*.test.ts(x)` via Vitest | Zod schemas, adapters, packers (TS), stores |
+| Unit Rust | `src-tauri` `#[cfg(test)]` | Invariants, migrations, extract helpers, proposal validation |
+| Integration / e2e | `tests/` | IPC contracts, analyze fixtures, critical UI flows |
 
-## Expectations
+## Requirements
 
-- New commands and migrations need at least one regression test.
-- Graph mutations that affect undo/redo must cover both apply and invert paths.
-- Prefer deterministic fixtures in `tests/fixtures/` over live network or LLM calls.
-- AI pipeline tests use recorded fixtures / mocks; do not call paid APIs in CI.
+- Important business logic (graph apply, validation, adapters) needs tests.
+- AI: fixture-based only in default CI — **no live Gemini/OpenAI calls**.
+- Do not use mocks as production services; development fixtures must be clearly named (`fixtures/`, `*.fixture.*`).
+- Do not claim a feature complete without running the relevant tests (and manual smoke when UI is involved).
 
-## CI
+## E2E harness
 
-- Fast unit suites run on every PR.
-- Heavier e2e may be nightly or labeled; document any skipped suite in the PR.
-
-See `docs/RELEASE_PROCESS.md` for release gating.
+Final choice TBD (see `docs/ROADMAP.md` D5). Prefer a harness that can exercise the Tauri webview on macOS when available.

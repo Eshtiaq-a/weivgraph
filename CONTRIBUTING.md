@@ -1,31 +1,29 @@
-# Contributing to WeivGraph
+# Contributing to MindFlow
 
-Thanks for helping build WeivGraph.
+## Read first
 
-## Before you start
+1. [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md)
+2. [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md)
+3. [docs/ROADMAP.md](docs/ROADMAP.md) — including unresolved decisions
+4. `.cursor/rules/` — enforced architecture and coding standards
 
-1. Read [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md) and [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md).
-2. Skim the Cursor rules under `.cursor/rules/` — they encode the same boundaries for humans and agents.
-3. Prefer small PRs that update docs when behavior changes.
+## Rules of engagement
 
-## Branching
-
-- Branch from `main`.
-- Use descriptive names (e.g. `cursor/canvas-selection-6a28`).
+- Implement **incrementally** along the roadmap; do not build the whole app in one PR.
+- Inspect existing code before changing it; do not rewrite working modules without cause.
+- Keep frontend/backend responsibilities split; never put AI keys in the renderer.
+- Keep `KnowledgeGraph` independent of React Flow.
+- Strict TypeScript; focused functions; explicit error handling.
+- Tests for important business logic (Vitest / Rust tests).
+- No API keys, Keychain material, or personal documents in git.
 
 ## Workflow
 
-1. Implement against the specs in `docs/`.
-2. Add or update tests (`src/**/*.test.*`, Rust unit tests, or `tests/`).
-3. Update `CHANGELOG.md` under `[Unreleased]` for user-visible changes.
-4. Open a PR with a clear summary and test notes.
-
-## Code boundaries
-
-- Frontend: `src/` — no direct filesystem or SQLite access.
-- Backend: `src-tauri/` — validate IPC; own persistence and OS APIs.
-- Do not commit secrets, API keys, or personal `.weiv` / SQLite files.
+1. Branch from `main`.
+2. Update docs when behavior or contracts change.
+3. Add tests and note manual smoke steps in the PR.
+4. Update `CHANGELOG.md` under `[Unreleased]` for user-visible changes.
 
 ## Security
 
-See [docs/SECURITY.md](docs/SECURITY.md). Report vulnerabilities privately to the maintainers when possible.
+See [docs/SECURITY.md](docs/SECURITY.md).

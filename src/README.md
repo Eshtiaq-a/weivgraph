@@ -1,21 +1,7 @@
-# Frontend (`src/`)
+# Frontend (`src/`) — MindFlow
 
-React + TypeScript UI for WeivGraph (Tauri webview).
+React + TypeScript + Vite UI (Tauri webview). **Not bootstrapped yet.**
 
-## Planned layout
+Planned responsibilities: view modes (Mind Map, Tree, Knowledge Graph, Concept Cards), sources UI, AI review, Zustand stores, Zod schemas, XYFlow adapters, ELK layout, Tailwind + shadcn/ui.
 
-```
-src/
-├── features/
-│   ├── canvas/       # Primary graph surface
-│   ├── inspector/    # Selection properties
-│   ├── search/
-│   └── project/      # Open / save / recent
-├── lib/
-│   ├── ipc/          # Typed Tauri invoke wrappers
-│   └── graph-view/   # View-model helpers
-├── components/       # Shared presentational pieces
-└── styles/           # Theme tokens / global CSS
-```
-
-Scaffolding for the app shell lands in Phase 0 (see `docs/ROADMAP.md`). Follow `.cursor/rules/frontend.mdc` and `docs/UI_UX_SPECIFICATION.md`.
+See `docs/SYSTEM_ARCHITECTURE.md`, `docs/UI_UX_SPECIFICATION.md`, and `.cursor/rules/frontend.mdc`.
