@@ -6,8 +6,25 @@ describe("Tauri command catalog", () => {
     expect(commandNamesMatchMap).toEqual([true, true]);
   });
 
-  it("implements only get_app_info in this revision", () => {
-    expect([...IMPLEMENTED_COMMANDS]).toEqual(["get_app_info"]);
-    expect(Object.values(TAURI_COMMANDS)).toContain("get_app_info");
+  it("lists the commands registered in src-tauri", () => {
+    expect([...IMPLEMENTED_COMMANDS]).toEqual([
+      "get_app_info",
+      "project_create",
+      "project_list",
+      "project_open",
+      "project_rename",
+      "project_delete",
+      "project_set_default_view",
+      "graph_get",
+      "graph_apply_patch",
+      "graph_undo",
+      "graph_redo",
+      "source_create_note",
+      "source_list",
+      "source_delete",
+    ]);
+    for (const name of IMPLEMENTED_COMMANDS) {
+      expect(Object.values(TAURI_COMMANDS)).toContain(name);
+    }
   });
 });
