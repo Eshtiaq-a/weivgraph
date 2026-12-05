@@ -7,6 +7,9 @@
 #[cfg(test)]
 mod memory;
 
+#[cfg(test)]
+pub(crate) use memory::MemorySecretStore;
+
 #[cfg(target_os = "macos")]
 mod keychain;
 

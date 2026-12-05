@@ -18,9 +18,8 @@ import { ingestionResultSchema } from "@/contracts/ingestion";
 import type { IngestionResult } from "@/contracts/ingestion";
 
 /**
- * Tauri command catalog. Only `get_app_info` is registered in Rust today.
- * Other commands are the contract feature agents implement. Do not invent
- * alternate names or payload fields.
+ * Tauri command catalog. `IMPLEMENTED_COMMANDS` is what Rust registers.
+ * Do not invent alternate names or payload fields.
  *
  * Failures reject with `JSON.stringify(AppError)` from `src/contracts/errors.ts`.
  * `ai_set_credential.apiKey` crosses IPC once and must not be stored, logged, or echoed.
@@ -69,6 +68,9 @@ export const IMPLEMENTED_COMMANDS = [
   "source_create_note",
   "source_list",
   "source_delete",
+  "ai_credentials_status",
+  "ai_set_credential",
+  "ai_clear_credential",
 ] as const satisfies readonly TauriCommandName[];
 
 export const projectIdRequestSchema = z.object({ projectId: z.string().uuid() }).strict();

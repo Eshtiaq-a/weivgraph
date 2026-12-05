@@ -17,7 +17,7 @@ Normative code:
 
 Do not copy these shapes into a feature. Import them.
 
-Only `get_app_info` is implemented. Every other command in this file is a contract.
+Registered commands are `IMPLEMENTED_COMMANDS` in `src/contracts/commands.ts`. This table is the request and response catalog.
 
 ## Wire rules
 
@@ -91,9 +91,9 @@ Ops: `create_node`, `update_node`, `delete_node`, `create_edge`, `update_edge`, 
 | `source_import` | `{ projectId, paths }` | `IngestionResult[]` | contract |
 | `source_list` | `{ projectId }` | `Source[]` | contract |
 | `source_delete` | `{ sourceId }` | `{ deleted: true }` | contract |
-| `ai_credentials_status` | none | `{ configured, provider: "gemini" }` | contract |
-| `ai_set_credential` | `{ apiKey }` | `{ configured: true }` | contract |
-| `ai_clear_credential` | none | `{ configured: false }` | contract |
+| `ai_credentials_status` | none | `{ configured, provider: "gemini" }` | implemented |
+| `ai_set_credential` | `{ apiKey }` | `{ configured: true }` | implemented |
+| `ai_clear_credential` | none | `{ configured: false }` | implemented |
 | `ai_analyze` | `AnalyzeRequest` | `AnalyzeResult` | contract |
 | `ai_apply_proposal` | `{ projectId, proposalId }` | `{ graph: KnowledgeGraph }` | contract |
 | `ai_discard_proposal` | `{ proposalId }` | `{ discarded: true }` | contract |

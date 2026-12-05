@@ -1,3 +1,4 @@
+mod ai;
 mod app_info;
 mod boundary;
 mod graph;
@@ -12,6 +13,7 @@ use crate::error::AppError;
 use crate::graph::History;
 use crate::state::AppState;
 
+pub use ai::{ai_clear_credential, ai_credentials_status, ai_set_credential};
 pub use app_info::get_app_info;
 pub use graph::{graph_apply_patch, graph_get, graph_redo, graph_undo};
 pub use projects::{
@@ -34,6 +36,15 @@ pub(crate) fn lock_workspace(state: &AppState) -> MutexGuard<'_, Workspace> {
 pub(crate) fn lock_history(state: &AppState) -> MutexGuard<'_, History> {
     state
         .history
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub(crate) fn lock_secrets(
+    state: &AppState,
+) -> MutexGuard<'_, Box<dyn crate::secrets::SecretStore>> {
+    state
+        .secrets
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }

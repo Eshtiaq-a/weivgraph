@@ -22,6 +22,9 @@ describe("Tauri command catalog", () => {
       "source_create_note",
       "source_list",
       "source_delete",
+      "ai_credentials_status",
+      "ai_set_credential",
+      "ai_clear_credential",
     ]);
     for (const name of IMPLEMENTED_COMMANDS) {
       expect(Object.values(TAURI_COMMANDS)).toContain(name);
