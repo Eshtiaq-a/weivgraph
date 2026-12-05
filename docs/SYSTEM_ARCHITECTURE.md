@@ -7,7 +7,7 @@ weivgrapgh is a **Tauri 2** macOS app with a clear split:
 | Layer | Location | Role |
 |-------|----------|------|
 | Renderer UI | `src/` | React + Vite; views, editing chrome, React Flow canvases |
-| Native host | `src-tauri/` | Rust; SQLite, Keychain, filesystem, document extraction, AI HTTP |
+| Native host | `src-tauri/` | Rust; SQLite, Keychain, filesystem, document extraction, Gemini HTTP |
 | Contracts | shared types + Zod (TS) / serde (Rust) | Validated IPC and AI payloads |
 
 ```
@@ -22,7 +22,7 @@ weivgrapgh is a **Tauri 2** macOS app with a clear split:
 │  ┌──────────────────────▼─────────────────────────────┐  │
 │  │ Rust host                                          │  │
 │  │  commands · KnowledgeGraph store · extractors      │  │
-│  │  AI client (Keychain secrets) · SQLite · FS        │  │
+│  │  Gemini client (Keychain) · SQLite · FS            │  │
 │  └────────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────┘
 ```
@@ -68,7 +68,7 @@ weivgrapgh is a **Tauri 2** macOS app with a clear split:
 | `db` | SQLite schema, migrations, repositories |
 | `graph` | Canonical graph mutations, undo stack, invariants |
 | `extract` | PDF / DOCX / image text extraction (no AI) |
-| `ai` | Prompt build, provider HTTP, response parse, proposal DTOs |
+| `ai` | Prompt build, Gemini HTTP (`GeminiProvider`), response parse, proposal DTOs |
 | `secrets` | macOS Keychain read/write for API keys |
 | `app` | Menus, paths, window |
 
@@ -79,7 +79,7 @@ weivgrapgh is a **Tauri 2** macOS app with a clear split:
 ```
 Source file/bytes
   → extract::*          (plain text / blocks; no LLM)
-  → ai::analyze         (Rust; Keychain key; provider API)
+  → ai::analyze         (Rust; Keychain key; Gemini API)
   → validate proposal   (schema + graph invariants)
   → UI review           (optional confirm)
   → graph::apply_patch  (undoable)
