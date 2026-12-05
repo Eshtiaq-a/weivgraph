@@ -421,19 +421,29 @@ function copyLayouts(
     const existing = produced.layouts.find(
       (layout) => layout.nodeId === copyId && layout.viewMode === mode,
     );
+    const offset = copyOffset(mode);
     ops.push({
       op: "set_layout",
       layout: {
         nodeId: copyId,
         viewMode: mode,
-        x: point.x + DUPLICATE_OFFSET,
-        y: point.y + DUPLICATE_OFFSET,
+        x: point.x + offset.x,
+        y: point.y + offset.y,
         width: existing?.width ?? null,
         height: existing?.height ?? null,
       },
     });
   }
   return ops;
+}
+
+/** Keep the copy clear of the source. The domain's own layout nudge is 32px, which sits inside a node. */
+function copyOffset(mode: ViewMode): EditorPoint {
+  const size = nodeSizeForMode(mode);
+  if (mode === "tree" || mode === "concept_cards") {
+    return { x: DUPLICATE_OFFSET, y: size.height + CHILD_GAP };
+  }
+  return { x: size.width + CHILD_GAP, y: DUPLICATE_OFFSET };
 }
 
 function layoutKey(nodeId: string, mode: ViewMode): string {
