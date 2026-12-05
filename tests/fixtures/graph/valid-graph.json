@@ -1,0 +1,56 @@
+{
+  "projectId": "11111111-1111-4111-8111-111111111111",
+  "revision": 1,
+  "nodes": [
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "projectId": "11111111-1111-4111-8111-111111111111",
+      "label": "Photosynthesis",
+      "summary": "Converts light into chemical energy.",
+      "kind": "concept",
+      "props": {},
+      "sourceIds": [],
+      "origin": "user",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "projectId": "11111111-1111-4111-8111-111111111111",
+      "label": "Chlorophyll",
+      "summary": null,
+      "kind": "concept",
+      "props": {},
+      "sourceIds": [],
+      "origin": "user",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "edges": [
+    {
+      "id": "44444444-4444-4444-8444-444444444444",
+      "projectId": "11111111-1111-4111-8111-111111111111",
+      "sourceNodeId": "22222222-2222-4222-8222-222222222222",
+      "targetNodeId": "33333333-3333-4333-8333-333333333333",
+      "relation": "parent_of",
+      "label": null,
+      "weight": null,
+      "props": {},
+      "sourceIds": [],
+      "origin": "user",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "layouts": [
+    {
+      "nodeId": "22222222-2222-4222-8222-222222222222",
+      "viewMode": "knowledge_graph",
+      "x": 0,
+      "y": 0,
+      "width": null,
+      "height": null
+    }
+  ]
+}
