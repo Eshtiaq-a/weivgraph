@@ -10,7 +10,7 @@ mod state;
 pub use error::{AppError, AppErrorCode};
 
 use commands::{
-    ai_clear_credential, ai_credentials_status, ai_set_credential, ai_test_connection,
+    ai_analyze, ai_clear_credential, ai_credentials_status, ai_set_credential, ai_test_connection,
     get_app_info, graph_apply_patch, graph_get, graph_redo, graph_undo, project_create,
     project_delete, project_list, project_open, project_rename, project_set_default_view,
     source_create_note, source_delete, source_list,
@@ -51,6 +51,7 @@ pub fn run() {
             ai_set_credential,
             ai_clear_credential,
             ai_test_connection,
+            ai_analyze,
         ])
         .run(tauri::generate_context!())
         .expect("error while running WeivGraph");
