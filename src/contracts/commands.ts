@@ -15,7 +15,7 @@ import {
   analyzeResultSchema,
   DEFAULT_GEMINI_MODEL,
 } from "@/contracts/ai";
-import type { AnalyzeRequest, AnalyzeResult } from "@/contracts/ai";
+import type { AnalyzeResult } from "@/contracts/ai";
 import { exportRequestSchema, exportResultSchema } from "@/contracts/export";
 import type { ExportRequest, ExportResult } from "@/contracts/export";
 import { ingestionResultSchema } from "@/contracts/ingestion";
@@ -77,6 +77,7 @@ export const IMPLEMENTED_COMMANDS = [
   "ai_set_credential",
   "ai_clear_credential",
   "ai_test_connection",
+  "ai_analyze",
 ] as const satisfies readonly TauriCommandName[];
 
 export const projectIdRequestSchema = z.object({ projectId: z.string().uuid() }).strict();
@@ -160,6 +161,14 @@ export const connectionTestResultSchema = z
   })
   .strict();
 
+/** Plain-text analyze. Source-id packing stays on `analyzeRequestSchema`. */
+export const analyzeTextRequestSchema = z
+  .object({
+    projectId: z.string().uuid(),
+    text: z.string().trim().min(1).max(LIMITS.maxAnalyzeContextChars),
+  })
+  .strict();
+
 export const projectResponseSchema = projectSchema;
 export const projectListResponseSchema = z.array(projectSummarySchema);
 export const projectOpenResponseSchema = projectSnapshotSchema;
@@ -238,7 +247,10 @@ export interface CommandMap {
     request: Record<string, never>;
     response: z.infer<typeof connectionTestResultSchema>;
   };
-  ai_analyze: { request: AnalyzeRequest; response: AnalyzeResult };
+  ai_analyze: {
+    request: z.infer<typeof analyzeTextRequestSchema>;
+    response: AnalyzeResult;
+  };
   ai_apply_proposal: {
     request: z.infer<typeof aiApplyProposalRequestSchema>;
     response: z.infer<typeof graphResultSchema>;
