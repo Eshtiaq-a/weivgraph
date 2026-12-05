@@ -6,8 +6,10 @@ mod http;
 mod parse;
 mod prompt;
 
+#[allow(unused_imports)] // used by the analyze command tests
+pub(crate) use gemini::GeminiProvider;
 pub(crate) use gemini::{production_provider, AiProvider, DEFAULT_GEMINI_MODEL, PROVIDER_ID};
 pub(crate) use http::redact;
-
-#[cfg(test)]
+#[allow(unused_imports)]
+pub(crate) use http::{HttpClient, HttpRequest, HttpResponse};
 pub(crate) use parse::AiGraphResponse;
