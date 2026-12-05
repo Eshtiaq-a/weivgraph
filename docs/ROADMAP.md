@@ -18,6 +18,15 @@ Incremental delivery. Do **not** implement the entire application in one step. E
 - [x] Full design-system tokens, themes, component library, showcase (PROMPT 02)
 - [ ] Native macOS menu polish
 
+## Phase 1.5 — Dashboard & workspace UX (PROMPT 03)
+
+- [x] Sidebar navigation (Home / All / Favorites / Recent / Settings)
+- [x] Dashboard with search, sort, workspace cards, empty states
+- [x] Workspace creation (thoughts, images, documents UI)
+- [x] Visualization + detail preferences
+- [x] Typed generation request model (no Gemini call)
+- [x] Settings sections (General / Appearance / AI placeholder / Storage / About)
+
 ## Phase 2 — Canonical graph + one view
 
 - [ ] `KnowledgeGraph` types + Zod schemas
