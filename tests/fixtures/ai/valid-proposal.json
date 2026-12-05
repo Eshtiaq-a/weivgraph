@@ -1,0 +1,34 @@
+{
+  "nodes": [
+    {
+      "tempId": "tmp_photosynthesis",
+      "label": "Photosynthesis",
+      "summary": "Converts light into chemical energy.",
+      "kind": "concept",
+      "props": {},
+      "sourceIds": []
+    },
+    {
+      "tempId": "tmp_chlorophyll",
+      "label": "Chlorophyll",
+      "summary": null,
+      "kind": "concept",
+      "props": {},
+      "sourceIds": []
+    }
+  ],
+  "edges": [
+    {
+      "tempId": "tmp_edge_parent",
+      "sourceRef": "tmp_photosynthesis",
+      "targetRef": "tmp_chlorophyll",
+      "relation": "parent_of",
+      "label": null,
+      "weight": null,
+      "props": {}
+    }
+  ],
+  "removedNodeIds": [],
+  "removedEdgeIds": [],
+  "notes": null
+}
