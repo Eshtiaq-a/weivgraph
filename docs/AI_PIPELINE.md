@@ -1,10 +1,10 @@
-# AI Pipeline — weivgrapgh
+# AI Pipeline — weivgraph
 
 ## Purpose
 
 Turn **extracted source text** (and optional image signals) into a validated **`GraphProposal`** that the user can review and apply onto the canonical `KnowledgeGraph`.
 
-AI is central to weivgrapgh’s value, but it is **not** the renderer and **not** the source of truth after apply.
+AI is central to weivgraph’s value, but it is **not** the renderer and **not** the source of truth after apply.
 
 ## Hard separations
 

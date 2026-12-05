@@ -1,8 +1,8 @@
-# Security — weivgrapgh
+# Security — weivgraph
 
 ## Threat model (summary)
 
-weivgrapgh is a local desktop app that may send **user-selected source text** to **Google Gemini**. Main risks:
+weivgraph is a local desktop app that may send **user-selected source text** to **Google Gemini**. Main risks:
 
 - API key theft (exfiltration from disk, logs, or frontend bundles)
 - Path traversal / malicious project or document files

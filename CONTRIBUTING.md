@@ -1,4 +1,4 @@
-# Contributing to weivgrapgh
+# Contributing to weivgraph
 
 ## Read first
 

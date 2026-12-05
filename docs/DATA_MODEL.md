@@ -1,4 +1,4 @@
-# Data Model — weivgrapgh
+# Data Model — weivgraph
 
 ## Design rules
 
@@ -157,7 +157,7 @@ Proposals are validated, then mapped to real UUIDs inside `graph::apply_proposal
 ## Persistence
 
 - SQLite is authoritative for projects.
-- On-disk packaging (single `.weivgrapgh` file vs folder) is an **open decision**; schema above is packaging-agnostic.
+- On-disk packaging (single `.weivgraph` file vs folder) is an **open decision**; schema above is packaging-agnostic.
 - Migrations live in `src-tauri`; bump `schema_version` and update this doc together.
 
 ## Mapping to views

@@ -1,12 +1,12 @@
 ---
-description: weivgrapgh testing standards (Vitest, fixtures, e2e)
+description: weivgraph testing standards (Vitest, fixtures, e2e)
 globs:
   - tests/**
   - "**/*.{test,spec}.{ts,tsx}"
   - src-tauri/**/tests/**
 ---
 
-# weivgrapgh — Testing Rules
+# weivgraph — Testing Rules
 
 ## Layers
 

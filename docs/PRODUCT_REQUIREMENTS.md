@@ -1,15 +1,15 @@
-# Product Requirements — weivgrapgh
+# Product Requirements — weivgraph
 
-**Product name:** weivgrapgh  
-**GitHub repository:** `Eshtiaq-a/weivgraph` (repo slug differs slightly from product spelling)  
+**Product name:** weivgraph  
+**GitHub repository:** `Eshtiaq-a/weivgraph`  
 **Platform:** macOS first (Apple Silicon + Intel), desktop via Tauri 2  
 **AI provider (v1):** Google Gemini API
 
 ## Vision
 
-weivgrapgh is an **AI-powered visual knowledge management** application for macOS. It transforms unstructured information into structured, meaningful, **editable** visual knowledge.
+weivgraph is an **AI-powered visual knowledge management** application for macOS. It transforms unstructured information into structured, meaningful, **editable** visual knowledge.
 
-Users feed weivgrapgh raw material. weivgrapgh extracts concepts, facts, and relationships, then presents them as visual structures the user can refine by hand.
+Users feed weivgraph raw material. weivgraph extracts concepts, facts, and relationships, then presents them as visual structures the user can refine by hand.
 
 ## Problem
 
@@ -19,7 +19,7 @@ Notes, screenshots, PDFs, and documents stay trapped as linear text or opaque fi
 - produce AI summaries that are not editable graph structures, or
 - run primarily in the browser with weak local-first guarantees.
 
-weivgrapgh bridges capture → AI structuring → native visual editing on the Mac, with data staying local by default.
+weivgraph bridges capture → AI structuring → native visual editing on the Mac, with data staying local by default.
 
 ## Inputs (sources)
 
@@ -33,7 +33,7 @@ weivgrapgh bridges capture → AI structuring → native visual editing on the M
 
 ## Core outputs — visualization modes
 
-weivgrapgh must support **four** views over the same underlying `KnowledgeGraph`:
+weivgraph must support **four** views over the same underlying `KnowledgeGraph`:
 
 1. **Mind Map** — radial / organic concept expansion from a central topic
 2. **Hierarchical Tree** — parent–child outline structure
@@ -94,20 +94,19 @@ The user must be able to **manually edit** any generated structure (nodes, edges
 | Themes | Light + dark |
 | Storage model | Local-first |
 | VCS | GitHub |
-| Product name | weivgrapgh |
+| Product name | weivgraph |
 
 ## Resolved decisions
 
 | Decision | Choice |
 |----------|--------|
-| Product name | **weivgrapgh** |
+| Product name | **weivgraph** |
 | AI provider (v1) | **Google Gemini API** (Keychain-backed; Rust-only HTTP) |
 
 ## Open product decisions
 
 Documented in [ROADMAP.md](ROADMAP.md) § Unresolved decisions. Remaining MVP-affecting items:
 
-- **GitHub repo rename:** keep `weivgraph` or rename to match `weivgrapgh`?
 - **Project file format:** single-file vs directory package.
 - **OCR strategy for images:** on-device vs Gemini vision.
 

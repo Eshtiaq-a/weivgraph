@@ -1,12 +1,12 @@
-# Roadmap — weivgrapgh
+# Roadmap — weivgraph
 
 Incremental delivery. Do **not** implement the entire application in one step. Each phase should leave the app buildable and testable.
 
 ## Phase 0 — Documentation & repo foundation
 
 - [x] Repository layout (`docs/`, `.cursor/rules/`, `src/`, `src-tauri/`, `tests/`)
-- [x] Product and architecture documentation aligned to weivgrapgh
-- [x] Product name locked: **weivgrapgh**; AI provider locked: **Gemini**
+- [x] Product and architecture documentation aligned to weivgraph
+- [x] Product name locked: **weivgraph** (matches GitHub repo); AI provider locked: **Gemini**
 - [ ] Resolve remaining open decisions (below)
 
 ## Phase 1 — Application shell
@@ -61,14 +61,13 @@ Incremental delivery. Do **not** implement the entire application in one step. E
 | ID | Topic | Choice |
 |----|-------|--------|
 | D1 | AI provider for v1 | **Google Gemini API** |
-| D2a | Product name | **weivgrapgh** |
+| D2 | Product name | **weivgraph** (aligned with GitHub repo `weivgraph`) |
 
 ## Unresolved decisions (need developer input)
 
 | ID | Topic | Options / notes | Blocks |
 |----|-------|-----------------|--------|
-| D2b | **GitHub repo rename** | Keep `weivgraph` or rename to `weivgrapgh`? | Branding only |
-| D3 | **Project package format** | Single file (sqlite zip) vs folder (`.weivgrapgh/`) | Phase 2 persistence UX |
+| D3 | **Project package format** | Single file (sqlite zip) vs folder (`.weivgraph/`) | Phase 2 persistence UX |
 | D4 | **Image understanding** | Gemini vision vs local OCR then Gemini text | Phase 4–5 |
 | D5 | **E2E harness** | Playwright vs Tauri driver / other | CI for UI |
 | D6 | **Oversized source policy** | Hard refuse vs chunked analyze | Phase 5 |
@@ -79,7 +78,7 @@ Incremental delivery. Do **not** implement the entire application in one step. E
 ## Notes on earlier contradictions
 
 1. **Provider clash (resolved):** Brief had named both Gemini and OpenAI; **Gemini is now the v1 provider.**
-2. **Naming (resolved for product):** Product is **weivgrapgh**. GitHub repo slug `weivgraph` may stay or be renamed (D2b).
+2. **Naming (resolved):** Product and GitHub repo are both **weivgraph** (earlier typo `weivgrapgh` corrected).
 3. **Scope:** Docs follow the AI-structuring-of-unstructured-inputs product loop (not a generic graph editor with optional AI).
 
 ## Technical risks

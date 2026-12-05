@@ -1,8 +1,8 @@
-# weivgrapgh
+# weivgraph
 
-**weivgrapgh** is an AI-powered visual knowledge management app for macOS. It turns notes, screenshots, PDFs, and documents into structured, editable visual knowledge — mind maps, trees, knowledge graphs, and concept cards.
+**weivgraph** is an AI-powered visual knowledge management app for macOS. It turns notes, screenshots, PDFs, and documents into structured, editable visual knowledge — mind maps, trees, knowledge graphs, and concept cards.
 
-> **Repository:** GitHub repo is `Eshtiaq-a/weivgraph`. Product name is **weivgrapgh**.
+> **Repository:** `Eshtiaq-a/weivgraph` — product name matches the repo.
 
 ## Status
 
@@ -31,7 +31,7 @@ Gemini credentials stay in Keychain and are used only from Rust. See [docs/AI_PI
 ## Repository layout
 
 ```
-weivgrapgh/                 # product tree (GitHub repo: weivgraph)
+weivgraph/
 ├── .cursor/rules/
 ├── docs/
 ├── src/                    # Frontend (to be bootstrapped)

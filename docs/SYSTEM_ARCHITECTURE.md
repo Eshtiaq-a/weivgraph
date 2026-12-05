@@ -1,8 +1,8 @@
-# System Architecture — weivgrapgh
+# System Architecture — weivgraph
 
 ## Overview
 
-weivgrapgh is a **Tauri 2** macOS app with a clear split:
+weivgraph is a **Tauri 2** macOS app with a clear split:
 
 | Layer | Location | Role |
 |-------|----------|------|

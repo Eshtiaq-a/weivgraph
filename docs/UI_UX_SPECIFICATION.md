@@ -1,8 +1,8 @@
-# UI / UX Specification — weivgrapgh
+# UI / UX Specification — weivgraph
 
 ## Design intent
 
-weivgrapgh should feel like a **native Mac knowledge studio**: calm chrome, strong focus on the current visualization, and clear separation between **sources**, **AI structuring**, and **manual editing**.
+weivgraph should feel like a **native Mac knowledge studio**: calm chrome, strong focus on the current visualization, and clear separation between **sources**, **AI structuring**, and **manual editing**.
 
 Avoid dashboard clutter, marketing-style hero chrome inside the app, and card grids as the default home when a canvas view is active.
 
@@ -16,7 +16,7 @@ Avoid dashboard clutter, marketing-style hero chrome inside the app, and card gr
 ## Primary window layout
 
 ```
-┌─ traffic lights ── weivgrapgh ── [project name] ─────────────┐
+┌─ traffic lights ── weivgraph ── [project name] ─────────────┐
 │ Sources │ Mode: Mind Map | Tree | Graph | Cards │ AI │ ··· │
 ├─────────┬─────────────────────────────────────────┬────────┤
 │ Source  │                                         │ Inspect│

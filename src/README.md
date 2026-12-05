@@ -1,4 +1,4 @@
-# Frontend (`src/`) — weivgrapgh
+# Frontend (`src/`) — weivgraph
 
 React + TypeScript + Vite UI (Tauri webview). **Not bootstrapped yet.**
 

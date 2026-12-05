@@ -1,12 +1,12 @@
 ---
-description: weivgrapgh core product and engineering context — always apply
+description: weivgraph core product and engineering context — always apply
 alwaysApply: true
 ---
 
-# weivgrapgh — Project Rules
+# weivgraph — Project Rules
 
-weivgrapgh is an **AI-powered visual knowledge management** macOS app (Tauri 2).  
-Product name: **weivgrapgh**. GitHub repo slug today: `weivgraph`.  
+weivgraph is an **AI-powered visual knowledge management** macOS app (Tauri 2).  
+Product name and GitHub repo: **weivgraph**.  
 AI provider (v1): **Google Gemini API** (Rust + Keychain only).
 
 ## Mission

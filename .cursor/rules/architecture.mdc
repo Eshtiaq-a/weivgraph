@@ -1,5 +1,5 @@
 ---
-description: weivgrapgh architecture boundaries — KnowledgeGraph, IPC, pipelines
+description: weivgraph architecture boundaries — KnowledgeGraph, IPC, pipelines
 globs:
   - src/**
   - src-tauri/**
@@ -8,7 +8,7 @@ globs:
   - docs/AI_PIPELINE.md
 ---
 
-# weivgrapgh — Architecture Rules
+# weivgraph — Architecture Rules
 
 ## Boundaries
 

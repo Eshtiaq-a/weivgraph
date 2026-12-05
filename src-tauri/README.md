@@ -1,4 +1,4 @@
-# Native host (`src-tauri/`) — weivgrapgh
+# Native host (`src-tauri/`) — weivgraph
 
 Tauri 2 + Rust. **Not bootstrapped yet.**
 

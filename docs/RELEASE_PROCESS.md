@@ -1,4 +1,4 @@
-# Release Process — weivgrapgh
+# Release Process — weivgraph
 
 ## Versioning
 

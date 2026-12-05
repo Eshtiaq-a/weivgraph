@@ -1,11 +1,11 @@
 ---
-description: weivgrapgh frontend conventions (React, Vite, XYFlow, Zustand)
+description: weivgraph frontend conventions (React, Vite, XYFlow, Zustand)
 globs:
   - src/**
   - "**/*.{tsx,ts,css}"
 ---
 
-# weivgrapgh — Frontend Rules
+# weivgraph — Frontend Rules
 
 ## Stack usage
 

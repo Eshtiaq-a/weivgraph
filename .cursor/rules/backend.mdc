@@ -1,10 +1,10 @@
 ---
-description: weivgrapgh Rust/Tauri backend conventions
+description: weivgraph Rust/Tauri backend conventions
 globs:
   - src-tauri/**
 ---
 
-# weivgrapgh — Backend Rules
+# weivgraph — Backend Rules
 
 ## Ownership
 
