@@ -11,12 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - weivgraph product documentation set under `docs/` (requirements, architecture, data model, UI/UX, AI pipeline, security, roadmap, release process).
 - Cursor rules enforcing architecture and coding standards.
-- Repository layout placeholders for `src/`, `src-tauri/`, and `tests/`.
+- Tauri 2 + React + TypeScript + Vite application foundation.
+- Tailwind CSS tokens, shadcn/ui `components.json`, Zustand, Zod.
+- ESLint, Prettier, and Vitest tooling.
+- Typed Rust IPC command `get_app_info` with frontend service wrapper.
+- Folder structure under `src/` and `src-tauri/` (including `capabilities/` and `migrations/`).
 
 ### Changed
 
-- Locked product name to **weivgraph** (correcting earlier `weivgrapgh` typo) and v1 AI provider to **Google Gemini API**.
+- Locked product name to **weivgraph** and v1 AI provider to **Google Gemini API**.
 
 ### Notes
 
-- No application runtime features are implemented in this documentation milestone.
+- Graph editor, SQLite persistence, and Gemini integration are not part of this foundation milestone.

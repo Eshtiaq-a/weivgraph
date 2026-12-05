@@ -1,7 +1,21 @@
-# Native host (`src-tauri/`) — weivgraph
+# Native host (`src-tauri/`) — WeivGraph
 
-Tauri 2 + Rust. **Not bootstrapped yet.**
+Tauri 2 + Rust backend.
 
-Planned responsibilities: IPC commands, SQLite, Keychain secrets, PDF/DOCX/image extraction, AI provider HTTP, `KnowledgeGraph` mutations and undo.
+## Layout
 
-See `docs/SYSTEM_ARCHITECTURE.md`, `docs/AI_PIPELINE.md`, `docs/SECURITY.md`, and `.cursor/rules/backend.mdc`.
+```
+src-tauri/
+├── capabilities/     # Tauri permission manifests
+├── migrations/       # SQLite migrations (later phase)
+├── src/
+│   ├── commands/     # IPC command modules
+│   ├── lib.rs
+│   └── main.rs
+├── Cargo.toml
+└── tauri.conf.json
+```
+
+Sensitive work (filesystem, SQLite, Keychain, Gemini HTTP) belongs here. The renderer never holds API keys.
+
+See `docs/SYSTEM_ARCHITECTURE.md` and `.cursor/rules/backend.mdc`.

@@ -1,69 +1,107 @@
-# weivgraph
+# WeivGraph
 
-**weivgraph** is an AI-powered visual knowledge management app for macOS. It turns notes, screenshots, PDFs, and documents into structured, editable visual knowledge — mind maps, trees, knowledge graphs, and concept cards.
+**WeivGraph** is an AI-powered visual knowledge workspace for macOS. Users capture thoughts, screenshots, and documents, then turn them into editable visual knowledge structures (mind maps, trees, knowledge graphs, and concept cards).
 
-> **Repository:** `Eshtiaq-a/weivgraph` — product name matches the repo.
+This repository currently includes the **Phase 1 / PROMPT 01 foundation**: Tauri 2 + React + TypeScript + Vite, with Tailwind, shadcn/ui preparation, Vitest, ESLint, Prettier, and a typed Rust IPC smoke command. Graph editing, SQLite, and Gemini are intentionally not implemented yet.
 
-## Status
-
-Documentation and Cursor rules only. **No application features are implemented yet.** See [docs/ROADMAP.md](docs/ROADMAP.md).
-
-## Stack (confirmed)
+## Stack
 
 | Layer | Choice |
 |-------|--------|
-| Platform | macOS first |
 | Shell | Tauri 2 |
 | UI | React + TypeScript + Vite |
-| Styling | Tailwind CSS + shadcn/ui |
-| Graph view | React Flow / XYFlow |
-| Layout | ELK.js |
+| Styling | Tailwind CSS (+ shadcn/ui ready via `components.json`) |
 | State | Zustand |
 | Validation | Zod |
-| Database | SQLite |
 | Native | Rust |
-| AI provider | **Google Gemini API** (v1) |
-| Secrets | macOS Keychain |
-| Tests | Vitest (+ e2e TBD) |
+| AI (later) | Google Gemini API via Rust + Keychain |
+| Graph (later) | React Flow / XYFlow + ELK.js |
+| DB (later) | SQLite |
 
-Gemini credentials stay in Keychain and are used only from Rust. See [docs/AI_PIPELINE.md](docs/AI_PIPELINE.md).
+## Prerequisites (macOS)
+
+- [Node.js](https://nodejs.org/) 20+ and [pnpm](https://pnpm.io/)
+- [Rust](https://rustup.rs/) stable
+- Xcode Command Line Tools
+- Tauri Linux/macOS prerequisites: https://tauri.app/start/prerequisites/
+
+## Setup
+
+```bash
+pnpm install
+```
+
+## Development
+
+```bash
+# Native desktop window (recommended)
+pnpm tauri:dev
+
+# Frontend only (Vite). Tauri IPC will fail in a plain browser — expected.
+pnpm dev
+```
+
+## Checks
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+# or all of the above:
+pnpm check
+```
+
+Rust unit tests:
+
+```bash
+cd src-tauri && cargo test
+```
+
+## Production build
+
+```bash
+pnpm tauri:build
+```
+
+Artifacts are produced under `src-tauri/target/release/bundle/`.
 
 ## Repository layout
 
 ```
 weivgraph/
-├── .cursor/rules/
-├── docs/
-├── src/                    # Frontend (to be bootstrapped)
-├── src-tauri/              # Tauri + Rust (to be bootstrapped)
+├── .cursor/rules/       # Agent / contributor rules
+├── docs/                # Product & architecture specs
+├── src/                 # React frontend
+│   ├── app/
+│   ├── components/
+│   ├── features/
+│   ├── hooks/
+│   ├── lib/
+│   ├── services/        # Typed IPC clients (no secrets)
+│   ├── stores/
+│   ├── types/
+│   └── utils/
+├── src-tauri/           # Tauri + Rust host
+│   ├── capabilities/
+│   ├── migrations/      # Reserved for SQLite (later)
+│   └── src/commands/
 ├── tests/
-├── README.md
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-└── .gitignore
+├── components.json      # shadcn/ui config
+└── package.json
 ```
 
 ## Documentation
 
-| Document | Purpose |
-|----------|---------|
-| [PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md) | Vision, inputs, views, MVP scope |
-| [SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md) | Layers, modules, pipelines |
-| [DATA_MODEL.md](docs/DATA_MODEL.md) | KnowledgeGraph and persistence |
-| [UI_UX_SPECIFICATION.md](docs/UI_UX_SPECIFICATION.md) | Modes, flows, chrome |
-| [AI_PIPELINE.md](docs/AI_PIPELINE.md) | Extract → analyze → validate → apply |
-| [SECURITY.md](docs/SECURITY.md) | Keychain, IPC, privacy |
-| [ROADMAP.md](docs/ROADMAP.md) | Phased plan + open decisions |
-| [RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) | Versioning and shipping |
+See [`docs/`](docs/) — especially [PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md), [SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md), and [ROADMAP.md](docs/ROADMAP.md).
 
-## Architecture in one paragraph
+## Architecture notes (foundation)
 
-The renderer owns visualization and editing chrome. Rust owns SQLite, filesystem, document extraction, Keychain, and all AI HTTP. A canonical **`KnowledgeGraph`** is never coupled to React Flow types; XYFlow is an adapter. Extraction is separate from AI analysis; AI proposals are validated before merge. Local-first; light and dark themes.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Do not commit API keys or personal documents.
+- Frontend never holds Gemini API keys or touches SQLite/filesystem directly.
+- IPC goes through typed services (`src/services`) validated with Zod.
+- Business/host logic stays in Rust command modules under `src-tauri/src/commands`.
+- `components/ui` is reserved for shadcn-generated primitives.
 
 ## License
 
-TBD (open decision).
+TBD.

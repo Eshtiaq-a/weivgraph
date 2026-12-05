@@ -11,10 +11,12 @@ Incremental delivery. Do **not** implement the entire application in one step. E
 
 ## Phase 1 — Application shell
 
-- [ ] Tauri 2 + Vite + React + TypeScript bootstrap
-- [ ] Tailwind + shadcn/ui baseline; light/dark theme toggle
-- [ ] Native macOS window/menu stub
-- [ ] Empty shell smoke test
+- [x] Tauri 2 + Vite + React + TypeScript bootstrap
+- [x] Tailwind baseline + shadcn/ui preparation (`components.json`, `cn` helper)
+- [x] Native window config (WeivGraph main window) + typed IPC smoke (`get_app_info`)
+- [x] ESLint, Prettier, Vitest; foundation shell smoke UI
+- [ ] Full design-system theme toggle showcase (PROMPT 02)
+- [ ] Native macOS menu polish
 
 ## Phase 2 — Canonical graph + one view
 
