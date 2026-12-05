@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { analyzeResultSchema } from "./ai";
 import {
   IMPLEMENTED_COMMANDS,
   TAURI_COMMANDS,
+  analyzeTextRequestSchema,
   commandNamesMatchMap,
   connectionTestResultSchema,
 } from "./commands";
@@ -31,6 +33,7 @@ describe("Tauri command catalog", () => {
       "ai_set_credential",
       "ai_clear_credential",
       "ai_test_connection",
+      "ai_analyze",
     ]);
     for (const name of IMPLEMENTED_COMMANDS) {
       expect(Object.values(TAURI_COMMANDS)).toContain(name);
@@ -45,5 +48,54 @@ describe("Tauri command catalog", () => {
       apiKey: "test-gemini-key-not-real",
     });
     expect(result.success).toBe(false);
+  });
+
+  it("accepts plain text for analyze and rejects an API key on the graph", () => {
+    expect(
+      analyzeTextRequestSchema.safeParse({
+        projectId: "11111111-1111-4111-8111-111111111111",
+        text: "Chlorophyll captures light.",
+      }).success,
+    ).toBe(true);
+    expect(
+      analyzeTextRequestSchema.safeParse({
+        projectId: "11111111-1111-4111-8111-111111111111",
+        text: "Chlorophyll captures light.",
+        apiKey: "test-gemini-key-not-real",
+      }).success,
+    ).toBe(false);
+
+    const proposal = {
+      nodes: [],
+      edges: [],
+      removedNodeIds: [],
+      removedEdgeIds: [],
+      notes: null,
+    };
+    const result = {
+      proposalId: "22222222-2222-4222-8222-222222222222",
+      projectId: "11111111-1111-4111-8111-111111111111",
+      model: "gemini-2.5-flash",
+      proposal,
+      warnings: [],
+    };
+    expect(analyzeResultSchema.safeParse(result).success).toBe(true);
+    expect(
+      analyzeResultSchema.safeParse({
+        ...result,
+        apiKey: "test-gemini-key-not-real",
+      }).success,
+    ).toBe(false);
+    expect(
+      analyzeResultSchema.safeParse({
+        ...result,
+        proposal: {
+          ...proposal,
+          nodes: [
+            { tempId: "tmp_a", label: "A", kind: "concept", position: { x: 1, y: 2 } },
+          ],
+        },
+      }).success,
+    ).toBe(false);
   });
 });
