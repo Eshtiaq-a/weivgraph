@@ -13,7 +13,10 @@ use crate::error::AppError;
 use crate::graph::History;
 use crate::state::AppState;
 
-pub use ai::{ai_clear_credential, ai_credentials_status, ai_set_credential, ai_test_connection};
+#[allow(unused_imports)]
+pub use ai::{
+    ai_analyze, ai_clear_credential, ai_credentials_status, ai_set_credential, ai_test_connection,
+};
 pub use app_info::get_app_info;
 pub use graph::{graph_apply_patch, graph_get, graph_redo, graph_undo};
 pub use projects::{
