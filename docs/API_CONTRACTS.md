@@ -94,6 +94,7 @@ Ops: `create_node`, `update_node`, `delete_node`, `create_edge`, `update_edge`, 
 | `ai_credentials_status` | none | `{ configured, provider: "gemini" }` | implemented |
 | `ai_set_credential` | `{ apiKey }` | `{ configured: true }` | implemented |
 | `ai_clear_credential` | none | `{ configured: false }` | implemented |
+| `ai_test_connection` | none | `{ ok: true, provider: "gemini", model: "gemini-2.5-flash" }` | implemented |
 | `ai_analyze` | `AnalyzeRequest` | `AnalyzeResult` | contract |
 | `ai_apply_proposal` | `{ projectId, proposalId }` | `{ graph: KnowledgeGraph }` | contract |
 | `ai_discard_proposal` | `{ proposalId }` | `{ discarded: true }` | contract |

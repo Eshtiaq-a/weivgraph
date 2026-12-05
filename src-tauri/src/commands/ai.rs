@@ -5,14 +5,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
+use crate::ai::{redact, AiProvider, DEFAULT_GEMINI_MODEL, PROVIDER_ID};
 use crate::error::AppError;
 use crate::limits::char_len;
 use crate::secrets::SecretStore;
 use crate::state::AppState;
 
-use super::{lock_secrets, reject};
+use super::{lock_ai, lock_secrets, reject};
 
-const PROVIDER: &str = "gemini";
+const PROVIDER: &str = PROVIDER_ID;
 const KEY_MESSAGE: &str = "apiKey must be a string of 10 to 512 characters";
 
 #[derive(Debug, Serialize)]
@@ -47,6 +48,37 @@ pub fn ai_set_credential(
 pub fn ai_clear_credential(state: State<'_, AppState>) -> Result<CredentialFlag, String> {
     let secrets = lock_secrets(&state);
     clear_credential(secrets.as_ref()).map_err(reject)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionTestResult {
+    pub ok: bool,
+    pub provider: &'static str,
+    pub model: &'static str,
+}
+
+#[tauri::command]
+pub fn ai_test_connection(state: State<'_, AppState>) -> Result<ConnectionTestResult, String> {
+    let secrets = lock_secrets(&state);
+    let ai = lock_ai(&state);
+    test_connection(secrets.as_ref(), ai.as_ref()).map_err(reject)
+}
+
+pub(crate) fn test_connection(
+    store: &dyn SecretStore,
+    ai: &dyn AiProvider,
+) -> Result<ConnectionTestResult, AppError> {
+    let api_key = store
+        .api_key()?
+        .ok_or_else(|| AppError::unconfigured("Gemini API key is not configured"))?;
+    ai.test_connection(&api_key)
+        .map_err(|err| AppError::new(err.code, redact(&err.message, &api_key, 500)))?;
+    Ok(ConnectionTestResult {
+        ok: true,
+        provider: PROVIDER_ID,
+        model: DEFAULT_GEMINI_MODEL,
+    })
 }
 
 pub(crate) fn credentials_status(store: &dyn SecretStore) -> Result<CredentialsStatus, AppError> {
@@ -89,6 +121,7 @@ fn parse_api_key(value: Value) -> Result<String, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai::AiGraphResponse;
     use crate::secrets::MemorySecretStore;
 
     const FAKE_KEY: &str = "test-gemini-key-not-real";
@@ -123,8 +156,7 @@ mod tests {
     #[test]
     fn invalid_key_errors_do_not_echo_the_secret() {
         let store = MemorySecretStore::new();
-        let short =
-            set_credential(&store, serde_json::json!({ "apiKey": "LEAK" })).unwrap_err();
+        let short = set_credential(&store, serde_json::json!({ "apiKey": "LEAK" })).unwrap_err();
         assert_eq!(short.message, KEY_MESSAGE);
         assert!(!short.to_invoke_string().contains("LEAK"));
 
@@ -148,5 +180,66 @@ mod tests {
         assert!(!err.to_invoke_string().contains(FAKE_KEY));
         let status = credentials_status(store.as_ref()).unwrap_err();
         assert_eq!(status.code, crate::error::AppErrorCode::Unsupported);
+    }
+
+    struct FakeAi {
+        fail_with: Option<String>,
+        seen: std::sync::Mutex<Option<String>>,
+    }
+
+    impl AiProvider for FakeAi {
+        fn test_connection(&self, api_key: &str) -> Result<(), AppError> {
+            *self.seen.lock().unwrap() = Some(api_key.to_string());
+            match &self.fail_with {
+                Some(message) => Err(AppError::network(message.clone())),
+                None => Ok(()),
+            }
+        }
+
+        fn propose_graph(
+            &self,
+            _api_key: &str,
+            _source_text: &str,
+        ) -> Result<AiGraphResponse, AppError> {
+            Err(AppError::unsupported(
+                "connection test does not build a graph",
+            ))
+        }
+    }
+
+    #[test]
+    fn connection_test_reports_the_pinned_model_and_hides_the_key() {
+        let store = MemorySecretStore::new();
+        let ai = FakeAi {
+            fail_with: None,
+            seen: std::sync::Mutex::new(None),
+        };
+        let missing = test_connection(&store, &ai).unwrap_err();
+        assert_eq!(missing.code, crate::error::AppErrorCode::Unconfigured);
+        assert!(ai.seen.lock().unwrap().is_none());
+
+        store.set_api_key(FAKE_KEY).unwrap();
+        let ok = test_connection(&store, &ai).unwrap();
+        let json = serde_json::to_string(&ok).unwrap();
+        assert_eq!(
+            json,
+            r#"{"ok":true,"provider":"gemini","model":"gemini-2.5-flash"}"#
+        );
+        assert!(!json.contains(FAKE_KEY));
+        assert_eq!(ai.seen.lock().unwrap().as_deref(), Some(FAKE_KEY));
+    }
+
+    #[test]
+    fn connection_test_redacts_the_key_from_a_provider_error() {
+        let store = MemorySecretStore::new();
+        store.set_api_key(FAKE_KEY).unwrap();
+        let ai = FakeAi {
+            fail_with: Some(format!("timeout talking to {FAKE_KEY}")),
+            seen: std::sync::Mutex::new(None),
+        };
+        let err = test_connection(&store, &ai).unwrap_err();
+        assert_eq!(err.code, crate::error::AppErrorCode::Network);
+        assert!(err.message.contains("[redacted]"));
+        assert!(!err.to_invoke_string().contains(FAKE_KEY));
     }
 }

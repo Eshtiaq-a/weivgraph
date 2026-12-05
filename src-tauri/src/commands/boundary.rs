@@ -25,6 +25,7 @@ pub const REGISTERED_COMMANDS: &[&str] = &[
     "ai_credentials_status",
     "ai_set_credential",
     "ai_clear_credential",
+    "ai_test_connection",
 ];
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -46,6 +47,7 @@ mod tests {
             "ai_credentials_status",
             "ai_set_credential",
             "ai_clear_credential",
+            "ai_test_connection",
         ] {
             assert!(REGISTERED_COMMANDS.contains(&name), "{name} is registered");
         }

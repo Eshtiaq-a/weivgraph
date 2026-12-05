@@ -10,7 +10,11 @@ import {
 } from "@/domain/project";
 import type { Project, ProjectSnapshot, ProjectSummary, Source } from "@/domain/project";
 import type { AppInfo } from "@/types/ipc";
-import { analyzeRequestSchema, analyzeResultSchema } from "@/contracts/ai";
+import {
+  analyzeRequestSchema,
+  analyzeResultSchema,
+  DEFAULT_GEMINI_MODEL,
+} from "@/contracts/ai";
 import type { AnalyzeRequest, AnalyzeResult } from "@/contracts/ai";
 import { exportRequestSchema, exportResultSchema } from "@/contracts/export";
 import type { ExportRequest, ExportResult } from "@/contracts/export";
@@ -44,6 +48,7 @@ export const TAURI_COMMANDS = {
   aiCredentialsStatus: "ai_credentials_status",
   aiSetCredential: "ai_set_credential",
   aiClearCredential: "ai_clear_credential",
+  aiTestConnection: "ai_test_connection",
   aiAnalyze: "ai_analyze",
   aiApplyProposal: "ai_apply_proposal",
   aiDiscardProposal: "ai_discard_proposal",
@@ -71,6 +76,7 @@ export const IMPLEMENTED_COMMANDS = [
   "ai_credentials_status",
   "ai_set_credential",
   "ai_clear_credential",
+  "ai_test_connection",
 ] as const satisfies readonly TauriCommandName[];
 
 export const projectIdRequestSchema = z.object({ projectId: z.string().uuid() }).strict();
@@ -146,6 +152,14 @@ export const credentialClearedResultSchema = z
   .object({ configured: z.literal(false) })
   .strict();
 
+export const connectionTestResultSchema = z
+  .object({
+    ok: z.literal(true),
+    provider: z.literal("gemini"),
+    model: z.literal(DEFAULT_GEMINI_MODEL),
+  })
+  .strict();
+
 export const projectResponseSchema = projectSchema;
 export const projectListResponseSchema = z.array(projectSummarySchema);
 export const projectOpenResponseSchema = projectSnapshotSchema;
@@ -219,6 +233,10 @@ export interface CommandMap {
   ai_clear_credential: {
     request: Record<string, never>;
     response: z.infer<typeof credentialClearedResultSchema>;
+  };
+  ai_test_connection: {
+    request: Record<string, never>;
+    response: z.infer<typeof connectionTestResultSchema>;
   };
   ai_analyze: { request: AnalyzeRequest; response: AnalyzeResult };
   ai_apply_proposal: {

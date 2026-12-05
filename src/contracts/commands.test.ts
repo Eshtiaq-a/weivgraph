@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { IMPLEMENTED_COMMANDS, TAURI_COMMANDS, commandNamesMatchMap } from "./commands";
+import {
+  IMPLEMENTED_COMMANDS,
+  TAURI_COMMANDS,
+  commandNamesMatchMap,
+  connectionTestResultSchema,
+} from "./commands";
 
 describe("Tauri command catalog", () => {
   it("stays aligned with the command map", () => {
@@ -25,9 +30,20 @@ describe("Tauri command catalog", () => {
       "ai_credentials_status",
       "ai_set_credential",
       "ai_clear_credential",
+      "ai_test_connection",
     ]);
     for (const name of IMPLEMENTED_COMMANDS) {
       expect(Object.values(TAURI_COMMANDS)).toContain(name);
     }
+  });
+
+  it("rejects an API key on the connection test result", () => {
+    const result = connectionTestResultSchema.safeParse({
+      ok: true,
+      provider: "gemini",
+      model: "gemini-2.5-flash",
+      apiKey: "test-gemini-key-not-real",
+    });
+    expect(result.success).toBe(false);
   });
 });

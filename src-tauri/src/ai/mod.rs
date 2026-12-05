@@ -6,4 +6,8 @@ mod http;
 mod parse;
 mod prompt;
 
-pub(crate) use gemini::production_provider;
+pub(crate) use gemini::{production_provider, AiProvider, DEFAULT_GEMINI_MODEL, PROVIDER_ID};
+pub(crate) use http::redact;
+
+#[cfg(test)]
+pub(crate) use parse::AiGraphResponse;

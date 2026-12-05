@@ -29,6 +29,7 @@ export {
   analyzeRequestResponseSchema,
   analyzeResultResponseSchema,
   commandNamesMatchMap,
+  connectionTestResultSchema,
   credentialClearedResultSchema,
   credentialSetResultSchema,
   credentialsStatusSchema,
