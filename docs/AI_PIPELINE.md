@@ -1,5 +1,16 @@
 # AI Pipeline — weivgraph
 
+## Normative contract
+
+The executable schema is `src/contracts/ai.ts`. Limits are `LIMITS` in `src/domain/limits.ts`.
+
+- Provider and model: `gemini` / `gemini-2.5-flash` (`DEFAULT_GEMINI_MODEL`). No other provider parses as `AnalyzeResult`.
+- The model returns `AiGraphResponse` only. The host wraps it as `AnalyzeResult` and does not apply it until `ai_apply_proposal`.
+- Extractors do not call Gemini. Image bytes are attached inside analyze. A ready image may have a null extract.
+- Context above `maxAnalyzeContextChars` (100000) is refused. Proposals above 200 nodes or 400 edges are refused.
+- `parseAiGraphResponse` is strict. Strip a markdown fence before parsing. Do not accept `position` or other React Flow fields.
+- Default CI uses fixtures under `tests/fixtures/ai/`. No live Gemini call.
+
 ## Purpose
 
 Turn **extracted source text** (and optional image signals) into a validated **`GraphProposal`** that the user can review and apply onto the canonical `KnowledgeGraph`.
