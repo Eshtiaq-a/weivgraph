@@ -111,6 +111,44 @@ export function parseAiGraphResponse(input: unknown): AiGraphResponse {
   return aiGraphResponseSchema.parse(input);
 }
 
+/**
+ * Drop one surrounding markdown fence. The schema still rejects non-JSON.
+ * A fence with a language tag other than `json` is left unchanged.
+ */
+export function stripMarkdownFence(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("```")) {
+    return trimmed;
+  }
+  const withoutOpen = trimmed.slice(3);
+  const newline = withoutOpen.indexOf("\n");
+  if (newline === -1) {
+    return trimmed;
+  }
+  const language = withoutOpen.slice(0, newline).trim().toLowerCase();
+  if (language !== "" && language !== "json") {
+    return trimmed;
+  }
+  let body = withoutOpen.slice(newline + 1);
+  if (body.endsWith("```")) {
+    body = body.slice(0, -3);
+  }
+  return body.trim();
+}
+
+/** Zod boundary for model text. Strips one fence, then rejects invalid JSON. */
+export function parseModelGraphText(text: string): AiGraphResponse {
+  const stripped = stripMarkdownFence(text);
+  try {
+    return parseAiGraphResponse(JSON.parse(stripped) as unknown);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return parseAiGraphResponse(stripped);
+    }
+    throw error;
+  }
+}
+
 export const analyzeRequestSchema = z
   .object({
     projectId: z.string().uuid(),

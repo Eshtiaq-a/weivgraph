@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_GEMINI_MODEL, aiGraphResponseSchema, analyzeResultSchema } from "./ai";
+import {
+  DEFAULT_GEMINI_MODEL,
+  aiGraphResponseSchema,
+  analyzeResultSchema,
+  parseModelGraphText,
+} from "./ai";
 
 const fixturePath = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -47,5 +52,32 @@ describe("aiGraphResponseSchema", () => {
     });
     expect(result.success).toBe(false);
     expect(DEFAULT_GEMINI_MODEL).toBe("gemini-2.5-flash");
+  });
+});
+
+describe("parseModelGraphText", () => {
+  it("parses a fenced JSON proposal", () => {
+    const fenced = "```json\n" + JSON.stringify(loadProposal()) + "\n```";
+    const parsed = parseModelGraphText(fenced);
+    expect(parsed.nodes).toHaveLength(2);
+    expect(parsed.edges[0]?.relation).toBe("parent_of");
+  });
+
+  it("parses the same proposal without a fence", () => {
+    const parsed = parseModelGraphText(JSON.stringify(loadProposal()));
+    expect(parsed.nodes[0]?.tempId).toBe("tmp_photosynthesis");
+  });
+
+  it("rejects a position field inside a fence", () => {
+    const proposal = loadProposal() as { nodes: Array<Record<string, unknown>> };
+    const node = proposal.nodes[0];
+    proposal.nodes[0] = { ...node, position: { x: 1, y: 2 } };
+    const fenced = "```json\n" + JSON.stringify(proposal) + "\n```";
+    expect(() => parseModelGraphText(fenced)).toThrow();
+  });
+
+  it("rejects prose and invalid JSON", () => {
+    expect(() => parseModelGraphText("not a graph")).toThrow();
+    expect(() => parseModelGraphText("```json\n{]\n```")).toThrow();
   });
 });
