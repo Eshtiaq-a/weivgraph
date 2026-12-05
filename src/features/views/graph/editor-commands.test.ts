@@ -133,7 +133,7 @@ describe("graph editor commands", () => {
     expect(duplicated.history.graph.edges).toHaveLength(2);
     expect(
       duplicated.history.graph.layouts.find((layout) => layout.nodeId === COPY_OTHER),
-    ).toMatchObject({ x: 338, y: 52, viewMode: "knowledge_graph" });
+    ).toMatchObject({ x: 338, y: 176, viewMode: "knowledge_graph" });
 
     const restored = undo(duplicated.history);
     expect(content(restored.graph)).toEqual(content(history.graph));

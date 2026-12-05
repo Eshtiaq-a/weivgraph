@@ -18,8 +18,6 @@ import {
 } from "@/domain/graph/apply";
 import { nodeSizeForMode } from "@/lib/layout/metrics";
 
-/** Matches the offset `duplicate` applies to copied layouts. */
-const DUPLICATE_OFFSET = 32;
 const CHILD_GAP = 48;
 const MOVE_EPSILON = 0.5;
 
@@ -437,13 +435,13 @@ function copyLayouts(
   return ops;
 }
 
-/** Keep the copy clear of the source. The domain's own layout nudge is 32px, which sits inside a node. */
+/** Step past the source in both axes so the copy misses a neighbour beside or below it. */
 function copyOffset(mode: ViewMode): EditorPoint {
   const size = nodeSizeForMode(mode);
-  if (mode === "tree" || mode === "concept_cards") {
-    return { x: DUPLICATE_OFFSET, y: size.height + CHILD_GAP };
-  }
-  return { x: size.width + CHILD_GAP, y: DUPLICATE_OFFSET };
+  return {
+    x: size.width + CHILD_GAP,
+    y: size.height + CHILD_GAP,
+  };
 }
 
 function layoutKey(nodeId: string, mode: ViewMode): string {
