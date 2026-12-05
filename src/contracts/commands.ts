@@ -1,0 +1,224 @@
+import { z } from "zod";
+import { graphPatchSchema, knowledgeGraphSchema, viewModeSchema } from "@/domain/graph";
+import type { KnowledgeGraph } from "@/domain/graph";
+import { LIMITS } from "@/domain/limits";
+import {
+  projectSchema,
+  projectSnapshotSchema,
+  projectSummarySchema,
+  sourceSchema,
+} from "@/domain/project";
+import type { Project, ProjectSnapshot, ProjectSummary, Source } from "@/domain/project";
+import type { AppInfo } from "@/types/ipc";
+import { analyzeRequestSchema, analyzeResultSchema } from "@/contracts/ai";
+import type { AnalyzeRequest, AnalyzeResult } from "@/contracts/ai";
+import { exportRequestSchema, exportResultSchema } from "@/contracts/export";
+import type { ExportRequest, ExportResult } from "@/contracts/export";
+import { ingestionResultSchema } from "@/contracts/ingestion";
+import type { IngestionResult } from "@/contracts/ingestion";
+
+/**
+ * Tauri command catalog. Only `get_app_info` is registered in Rust today.
+ * Other commands are the contract feature agents implement. Do not invent
+ * alternate names or payload fields.
+ *
+ * Failures reject with `JSON.stringify(AppError)` from `src/contracts/errors.ts`.
+ * `ai_set_credential.apiKey` crosses IPC once and must not be stored, logged, or echoed.
+ */
+
+export const TAURI_COMMANDS = {
+  getAppInfo: "get_app_info",
+  projectCreate: "project_create",
+  projectList: "project_list",
+  projectOpen: "project_open",
+  projectRename: "project_rename",
+  projectDelete: "project_delete",
+  projectSetDefaultView: "project_set_default_view",
+  graphGet: "graph_get",
+  graphApplyPatch: "graph_apply_patch",
+  graphUndo: "graph_undo",
+  graphRedo: "graph_redo",
+  sourceCreateNote: "source_create_note",
+  sourceImport: "source_import",
+  sourceList: "source_list",
+  sourceDelete: "source_delete",
+  aiCredentialsStatus: "ai_credentials_status",
+  aiSetCredential: "ai_set_credential",
+  aiClearCredential: "ai_clear_credential",
+  aiAnalyze: "ai_analyze",
+  aiApplyProposal: "ai_apply_proposal",
+  aiDiscardProposal: "ai_discard_proposal",
+  exportProject: "export_project",
+} as const;
+
+export type TauriCommandName = (typeof TAURI_COMMANDS)[keyof typeof TAURI_COMMANDS];
+
+/** Commands that exist in `src-tauri` today. */
+export const IMPLEMENTED_COMMANDS = [
+  "get_app_info",
+] as const satisfies readonly TauriCommandName[];
+
+export const projectIdRequestSchema = z.object({ projectId: z.string().uuid() }).strict();
+export const sourceIdRequestSchema = z.object({ sourceId: z.string().uuid() }).strict();
+
+export const projectCreateRequestSchema = z
+  .object({ name: z.string().trim().min(1).max(LIMITS.projectNameMax) })
+  .strict();
+
+export const projectRenameRequestSchema = z
+  .object({
+    projectId: z.string().uuid(),
+    name: z.string().trim().min(1).max(LIMITS.projectNameMax),
+  })
+  .strict();
+
+export const projectSetDefaultViewRequestSchema = z
+  .object({
+    projectId: z.string().uuid(),
+    viewMode: viewModeSchema,
+  })
+  .strict();
+
+export const graphApplyPatchRequestSchema = z
+  .object({ patch: graphPatchSchema })
+  .strict();
+export const graphResultSchema = z.object({ graph: knowledgeGraphSchema }).strict();
+
+export const sourceCreateNoteRequestSchema = z
+  .object({
+    projectId: z.string().uuid(),
+    title: z.string().trim().min(1).max(LIMITS.noteTitleMax),
+    text: z.string().max(LIMITS.maxExtractCharsPerSource),
+  })
+  .strict();
+
+export const sourceImportRequestSchema = z
+  .object({
+    projectId: z.string().uuid(),
+    paths: z.array(z.string().min(1).max(4_096)).min(1).max(LIMITS.maxImportFiles),
+  })
+  .strict();
+
+export const aiSetCredentialRequestSchema = z
+  .object({ apiKey: z.string().min(10).max(512) })
+  .strict();
+
+export const aiApplyProposalRequestSchema = z
+  .object({
+    projectId: z.string().uuid(),
+    proposalId: z.string().uuid(),
+  })
+  .strict();
+
+export const aiDiscardProposalRequestSchema = z
+  .object({ proposalId: z.string().uuid() })
+  .strict();
+
+export const deletedResultSchema = z.object({ deleted: z.literal(true) }).strict();
+export const discardedResultSchema = z.object({ discarded: z.literal(true) }).strict();
+
+export const credentialsStatusSchema = z
+  .object({
+    configured: z.boolean(),
+    provider: z.literal("gemini"),
+  })
+  .strict();
+
+export const credentialSetResultSchema = z
+  .object({ configured: z.literal(true) })
+  .strict();
+export const credentialClearedResultSchema = z
+  .object({ configured: z.literal(false) })
+  .strict();
+
+export const projectResponseSchema = projectSchema;
+export const projectListResponseSchema = z.array(projectSummarySchema);
+export const projectOpenResponseSchema = projectSnapshotSchema;
+export const sourceListResponseSchema = z.array(sourceSchema);
+export const ingestionListResponseSchema = z.array(ingestionResultSchema);
+export const analyzeRequestResponseSchema = analyzeRequestSchema;
+export const analyzeResultResponseSchema = analyzeResultSchema;
+export const exportRequestResponseSchema = exportRequestSchema;
+export const exportResultResponseSchema = exportResultSchema;
+
+export interface CommandMap {
+  get_app_info: { request: Record<string, never>; response: AppInfo };
+  project_create: {
+    request: z.infer<typeof projectCreateRequestSchema>;
+    response: Project;
+  };
+  project_list: { request: Record<string, never>; response: ProjectSummary[] };
+  project_open: {
+    request: z.infer<typeof projectIdRequestSchema>;
+    response: ProjectSnapshot;
+  };
+  project_rename: {
+    request: z.infer<typeof projectRenameRequestSchema>;
+    response: Project;
+  };
+  project_delete: {
+    request: z.infer<typeof projectIdRequestSchema>;
+    response: z.infer<typeof deletedResultSchema>;
+  };
+  project_set_default_view: {
+    request: z.infer<typeof projectSetDefaultViewRequestSchema>;
+    response: Project;
+  };
+  graph_get: {
+    request: z.infer<typeof projectIdRequestSchema>;
+    response: KnowledgeGraph;
+  };
+  graph_apply_patch: {
+    request: z.infer<typeof graphApplyPatchRequestSchema>;
+    response: z.infer<typeof graphResultSchema>;
+  };
+  graph_undo: {
+    request: z.infer<typeof projectIdRequestSchema>;
+    response: z.infer<typeof graphResultSchema>;
+  };
+  graph_redo: {
+    request: z.infer<typeof projectIdRequestSchema>;
+    response: z.infer<typeof graphResultSchema>;
+  };
+  source_create_note: {
+    request: z.infer<typeof sourceCreateNoteRequestSchema>;
+    response: IngestionResult;
+  };
+  source_import: {
+    request: z.infer<typeof sourceImportRequestSchema>;
+    response: IngestionResult[];
+  };
+  source_list: { request: z.infer<typeof projectIdRequestSchema>; response: Source[] };
+  source_delete: {
+    request: z.infer<typeof sourceIdRequestSchema>;
+    response: z.infer<typeof deletedResultSchema>;
+  };
+  ai_credentials_status: {
+    request: Record<string, never>;
+    response: z.infer<typeof credentialsStatusSchema>;
+  };
+  ai_set_credential: {
+    request: z.infer<typeof aiSetCredentialRequestSchema>;
+    response: z.infer<typeof credentialSetResultSchema>;
+  };
+  ai_clear_credential: {
+    request: Record<string, never>;
+    response: z.infer<typeof credentialClearedResultSchema>;
+  };
+  ai_analyze: { request: AnalyzeRequest; response: AnalyzeResult };
+  ai_apply_proposal: {
+    request: z.infer<typeof aiApplyProposalRequestSchema>;
+    response: z.infer<typeof graphResultSchema>;
+  };
+  ai_discard_proposal: {
+    request: z.infer<typeof aiDiscardProposalRequestSchema>;
+    response: z.infer<typeof discardedResultSchema>;
+  };
+  export_project: { request: ExportRequest; response: ExportResult };
+}
+
+/** tsc fails if `TAURI_COMMANDS` and `CommandMap` drift apart. */
+export const commandNamesMatchMap: [
+  Exclude<keyof CommandMap, TauriCommandName> extends never ? true : false,
+  Exclude<TauriCommandName, keyof CommandMap> extends never ? true : false,
+] = [true, true];
