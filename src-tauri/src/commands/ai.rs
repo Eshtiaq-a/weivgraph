@@ -12,7 +12,7 @@ use crate::limits::char_len;
 use crate::secrets::SecretStore;
 use crate::state::AppState;
 
-use super::{lock_ai, lock_secrets, reject};
+use super::{lock_ai, lock_secrets, lock_workspace, reject};
 
 const PROVIDER: &str = PROVIDER_ID;
 const KEY_MESSAGE: &str = "apiKey must be a string of 10 to 512 characters";
@@ -72,7 +72,7 @@ pub(crate) fn test_connection(
 ) -> Result<ConnectionTestResult, AppError> {
     let api_key = store
         .api_key()?
-        .ok_or_else(|| AppError::unconfigured("Gemini API key is not configured"))?;
+        .ok_or_else(|| AppError::unconfigured("NVIDIA NIM API key is not configured"))?;
     ai.test_connection(&api_key)
         .map_err(|err| AppError::new(err.code, redact(&err.message, &api_key, 500)))?;
     Ok(ConnectionTestResult {
@@ -108,7 +108,7 @@ pub(crate) fn clear_credential(store: &dyn SecretStore) -> Result<CredentialFlag
 pub struct AnalyzeOutcome {
     pub proposal_id: String,
     pub project_id: String,
-    pub model: &'static str,
+    pub model: String,
     pub proposal: AiGraphResponse,
     pub warnings: Vec<String>,
 }
@@ -116,6 +116,15 @@ pub struct AnalyzeOutcome {
 #[tauri::command]
 #[allow(dead_code)]
 pub fn ai_analyze(state: State<'_, AppState>, request: Value) -> Result<AnalyzeOutcome, String> {
+    if request.get("sourceId").is_some() {
+        let loaded = {
+            let workspace = lock_workspace(&state);
+            load_ready_image(workspace.connection(), &request).map_err(reject)?
+        };
+        let secrets = lock_secrets(&state);
+        let ai = lock_ai(&state);
+        return analyze_image(secrets.as_ref(), ai.as_ref(), loaded).map_err(reject);
+    }
     let secrets = lock_secrets(&state);
     let ai = lock_ai(&state);
     analyze_text(secrets.as_ref(), ai.as_ref(), request).map_err(reject)
@@ -131,14 +140,85 @@ pub(crate) fn analyze_text(
     let text_request = parse_analyze_text(request)?;
     let api_key = store
         .api_key()?
-        .ok_or_else(|| AppError::unconfigured("Gemini API key is not configured"))?;
+        .ok_or_else(|| AppError::unconfigured("NVIDIA NIM API key is not configured"))?;
     let proposal = ai
         .propose_graph(&api_key, &text_request.text)
         .map_err(|err| AppError::new(err.code, redact(&err.message, &api_key, 500)))?;
     Ok(AnalyzeOutcome {
         proposal_id: uuid::Uuid::new_v4().to_string(),
         project_id: text_request.project_id,
-        model: DEFAULT_GEMINI_MODEL,
+        model: DEFAULT_GEMINI_MODEL.to_string(),
+        proposal,
+        warnings: Vec::new(),
+    })
+}
+
+#[derive(Debug)]
+struct LoadedImage {
+    project_id: String,
+    source_id: String,
+    mime: &'static str,
+    bytes: Vec<u8>,
+}
+
+fn load_ready_image(conn: &rusqlite::Connection, request: &Value) -> Result<LoadedImage, AppError> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Raw {
+        project_id: String,
+        source_id: String,
+    }
+
+    let raw: Raw = serde_json::from_value(request.clone())
+        .map_err(|_| AppError::validation("projectId and sourceId must be UUIDs"))?;
+    crate::db::ids::check_uuid(&raw.project_id, "projectId")?;
+    let source = crate::db::repo::sources::get(conn, &raw.source_id)?;
+    if source.project_id != raw.project_id {
+        return Err(AppError::not_found("source is not in this project"));
+    }
+    if source.kind != "image" || source.extract_status != "ready" {
+        return Err(AppError::validation(
+            "image analysis requires a ready image source",
+        ));
+    }
+    let raw_uri = source
+        .raw_uri
+        .ok_or_else(|| AppError::validation("image source has no file"))?;
+    let file = crate::extract::read_classified(&raw_uri)?;
+    if !file.import_type.is_image() {
+        return Err(AppError::validation("file contents do not match the type"));
+    }
+    if source.checksum.as_deref() != Some(file.checksum.as_str()) {
+        return Err(AppError::validation("image file changed since import"));
+    }
+    let mime = file
+        .import_type
+        .mime()
+        .ok_or_else(|| AppError::validation("file contents do not match the type"))?;
+    Ok(LoadedImage {
+        project_id: raw.project_id,
+        source_id: source.id,
+        mime,
+        bytes: file.bytes,
+    })
+}
+
+/// One vision call. The proposal is returned and not written to SQLite.
+fn analyze_image(
+    store: &dyn SecretStore,
+    ai: &dyn AiProvider,
+    image: LoadedImage,
+) -> Result<AnalyzeOutcome, AppError> {
+    let api_key = store
+        .api_key()?
+        .ok_or_else(|| AppError::unconfigured("NVIDIA NIM API key is not configured"))?;
+    let proposal = ai
+        .propose_graph_from_image(&api_key, &image.source_id, image.mime, &image.bytes)
+        .map_err(|err| AppError::new(err.code, redact(&err.message, &api_key, 500)))?;
+    Ok(AnalyzeOutcome {
+        proposal_id: uuid::Uuid::new_v4().to_string(),
+        project_id: image.project_id,
+        model: ai.vision_model(),
         proposal,
         warnings: Vec::new(),
     })
@@ -195,7 +275,7 @@ fn parse_api_key(value: Value) -> Result<String, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::{AiGraphResponse, DEFAULT_GEMINI_MODEL};
+    use crate::ai::{AiGraphResponse, DEFAULT_GEMINI_MODEL, DEFAULT_VISION_MODEL};
     use crate::secrets::MemorySecretStore;
 
     const FAKE_KEY: &str = "test-gemini-key-not-real";
@@ -447,5 +527,61 @@ mod tests {
         let empty = analyze_text(&store, &ai, text_request("   ")).unwrap_err();
         assert_eq!(empty.code, crate::error::AppErrorCode::Validation);
         assert!(empty.message.contains("empty"));
+    }
+
+    #[test]
+    fn image_analyze_returns_the_proposal_without_storing_it() {
+        let mut workspace = crate::db::Workspace::open_in_memory().unwrap();
+        let project = crate::db::repo::projects::create(workspace.connection(), "Atlas").unwrap();
+        let dir = std::env::temp_dir().join(format!("weivgraph-vis-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shot.png");
+        std::fs::write(&path, b"\x89PNG\r\n\x1a\nrest").unwrap();
+        let imported = crate::db::repo::sources::import_paths(
+            workspace.connection_mut(),
+            &project.id,
+            &[path.to_string_lossy().into_owned()],
+        )
+        .unwrap();
+        assert!(imported[0].extract.is_none());
+        let request = serde_json::json!({
+            "projectId": project.id,
+            "sourceId": imported[0].source.id,
+        });
+        let loaded = load_ready_image(workspace.connection(), &request).unwrap();
+        let store = MemorySecretStore::new();
+        store.set_api_key(FAKE_KEY).unwrap();
+        let http = ScriptedHttp::new(vec![Ok(envelope(&fixture()))]);
+        let ai = crate::ai::GeminiProvider::new(Box::new(http));
+        let result = analyze_image(&store, &ai, loaded).unwrap();
+        assert_eq!(result.model, DEFAULT_VISION_MODEL);
+        let source_id = imported[0].source.id.clone();
+        assert!(result
+            .proposal
+            .nodes
+            .iter()
+            .all(|node| node.source_ids == [source_id.clone()]));
+        let json = serde_json::to_string(&result).unwrap();
+        assert!(!json.contains(FAKE_KEY));
+        let runs: i64 = workspace
+            .connection()
+            .query_row("SELECT COUNT(*) FROM generation_runs", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(runs, 0);
+
+        let note = crate::db::repo::sources::create_note(
+            workspace.connection_mut(),
+            &project.id,
+            "Field",
+            "Water moves downhill.",
+        )
+        .unwrap();
+        let note_request = serde_json::json!({
+            "projectId": project.id,
+            "sourceId": note.source.id,
+        });
+        let err = load_ready_image(workspace.connection(), &note_request).unwrap_err();
+        assert_eq!(err.code, crate::error::AppErrorCode::Validation);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

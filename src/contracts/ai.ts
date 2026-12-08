@@ -13,6 +13,16 @@ export const AI_PROVIDER = "gemini" as const;
 /** Change the model only here and in the matching Rust constant, together. */
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 
+/** NIM text and vision models. Gemini multimodal is the image backup. */
+export const DEFAULT_TEXT_MODEL = "nvidia/nemotron-3-super-120b-a12b";
+export const DEFAULT_VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+
+export const ANALYZE_MODELS = [
+  DEFAULT_TEXT_MODEL,
+  DEFAULT_VISION_MODEL,
+  DEFAULT_GEMINI_MODEL,
+] as const;
+
 export const tempIdSchema = z.string().regex(/^tmp_[A-Za-z0-9_-]{1,64}$/);
 export const entityRefSchema = z.union([tempIdSchema, z.string().uuid()]);
 
@@ -164,7 +174,7 @@ export const analyzeResultSchema = z
   .object({
     proposalId: z.string().uuid(),
     projectId: z.string().uuid(),
-    model: z.literal(DEFAULT_GEMINI_MODEL),
+    model: z.enum(ANALYZE_MODELS),
     proposal: aiGraphResponseSchema,
     warnings: z
       .array(z.string().max(LIMITS.warningMax))
