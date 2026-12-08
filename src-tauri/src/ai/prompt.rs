@@ -28,6 +28,17 @@ pub fn graph_prompt(source_text: &str) -> String {
     prompt
 }
 
+pub fn image_graph_prompt(source_id: &str) -> String {
+    format!(
+        "{GRAPH_INSTRUCTIONS}\
+         The source is the attached image.\n\
+         Set every node sourceIds to [\"{source_id}\"].\n\
+         ---\n\
+         image source {source_id}\n\
+         ---\n"
+    )
+}
+
 pub fn repair_prompt(rejected: &str, reason: &str) -> String {
     format!(
         "The previous JSON was rejected: {reason}\n\
