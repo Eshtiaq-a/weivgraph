@@ -160,8 +160,16 @@ pub fn ai_set_settings(
     state: State<'_, AppState>,
     request: Value,
 ) -> Result<AiSettingsResponse, String> {
-    let mut settings = lock_ai_settings(&state);
-    apply_settings(&mut settings, request).map_err(reject)?;
+    set_settings_impl(&state, request).map_err(reject)
+}
+
+pub(crate) fn set_settings_impl(
+    state: &AppState,
+    request: Value,
+) -> Result<AiSettingsResponse, AppError> {
+    let mut settings = lock_ai_settings(state);
+    apply_settings(&mut settings, request)?;
+    save_ai_settings_file(state.app_data_dir(), &settings)?;
     state.nim.set_config(crate::ai::NimConfig {
         base_url: settings.nim_base_url.clone(),
         text_model: settings.nim_text_model.clone(),
@@ -172,6 +180,36 @@ pub fn ai_set_settings(
         settings.gemini_vision_model.clone(),
     );
     Ok(settings_response(&settings))
+}
+
+pub(crate) fn load_ai_settings_file(app_data_dir: &std::path::Path) -> AiSettings {
+    let path = app_data_dir.join("ai-settings.json");
+    let mut settings = AiSettings::default();
+    if let Ok(bytes) = std::fs::read(&path) {
+        if let Ok(json) = serde_json::from_slice::<Value>(&bytes) {
+            let _ = apply_settings(&mut settings, json);
+        }
+    }
+    settings
+}
+
+pub(crate) fn save_ai_settings_file(
+    app_data_dir: &std::path::Path,
+    settings: &AiSettings,
+) -> Result<(), AppError> {
+    std::fs::create_dir_all(app_data_dir)
+        .map_err(|err| AppError::io(format!("settings directory: {err}")))?;
+    let payload = serde_json::to_vec_pretty(&settings_response(settings)).map_err(|err| {
+        AppError::new(
+            crate::error::AppErrorCode::Internal,
+            format!("serialize settings: {err}"),
+        )
+    })?;
+    let tmp = app_data_dir.join("ai-settings.json.tmp");
+    let dst = app_data_dir.join("ai-settings.json");
+    std::fs::write(&tmp, payload).map_err(|err| AppError::io(format!("write settings: {err}")))?;
+    std::fs::rename(&tmp, &dst).map_err(|err| AppError::io(format!("persist settings: {err}")))?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -617,14 +655,17 @@ fn key_status(store: &dyn SecretStore, slot: CredentialSlot) -> Result<KeyStatus
     let key = store.api_key(slot)?;
     Ok(KeyStatus {
         configured: key.is_some(),
-        key_suffix: key.as_deref().map(key_suffix),
+        key_suffix: key.as_deref().and_then(key_suffix),
     })
 }
 
-fn key_suffix(api_key: &str) -> String {
+fn key_suffix(api_key: &str) -> Option<String> {
     let count = api_key.chars().count();
-    let skip = count.saturating_sub(4);
-    api_key.chars().skip(skip).collect()
+    if count < 4 {
+        return None;
+    }
+    let skip = count - 4;
+    Some(api_key.chars().skip(skip).collect())
 }
 
 pub(crate) fn set_credential(
@@ -1301,6 +1342,36 @@ mod tests {
         assert_eq!(outcome.proposal.nodes.len(), 1);
         assert_eq!(outcome.proposal.edges.len(), 1);
         assert_eq!(outcome.proposal.edges[0].source_ref, node_id);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ai_settings_persist_across_app_state_restart_and_short_keys_hide_suffix() {
+        let dir = std::env::temp_dir().join(format!("weivgraph-settings-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ws1 = crate::db::Workspace::open_in_memory().unwrap();
+        let state1 = AppState::new(ws1, dir.clone());
+        let saved = set_settings_impl(
+            &state1,
+            serde_json::json!({
+                "primary": "gemini",
+                "fallback": false,
+                "nimTextModel": "nvidia/custom-model",
+            }),
+        )
+        .unwrap();
+        assert_eq!(saved.primary, "gemini");
+        assert!(!saved.fallback);
+
+        let ws2 = crate::db::Workspace::open_in_memory().unwrap();
+        let state2 = AppState::new(ws2, dir.clone());
+        let loaded = lock_ai_settings(&state2);
+        assert_eq!(loaded.primary, ProviderKind::Gemini);
+        assert!(!loaded.fallback);
+        assert_eq!(loaded.nim_text_model, "nvidia/custom-model");
+        assert_eq!(state2.nim.text_model(), "nvidia/custom-model");
+        assert_eq!(key_suffix("abc"), None);
+        assert_eq!(key_suffix("abcdefgh"), Some("efgh".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

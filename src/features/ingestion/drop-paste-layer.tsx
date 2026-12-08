@@ -66,6 +66,11 @@ export function DropPasteLayer({
   const dragDepthRef = useRef(0);
   const lastNativeDropAtRef = useRef(0);
 
+  useEffect(() => {
+    setRecentBanner(null);
+    setBannerError(null);
+  }, [activeProjectId]);
+
   const announceImportedResults = useCallback((results: IngestionResult[]) => {
     const ready = results.filter((r) => r.source.extractStatus === "ready");
     const failed = results.find((r) => r.source.extractStatus === "failed");

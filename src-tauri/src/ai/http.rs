@@ -39,7 +39,7 @@ pub struct UreqClient {
 impl UreqClient {
     pub fn new() -> Self {
         let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(30))
+            .timeout(Duration::from_secs(90))
             .timeout_connect(Duration::from_secs(10))
             .redirects(0)
             .build();
@@ -104,9 +104,9 @@ fn read_response(response: ureq::Response) -> Result<HttpResponse, AppError> {
     let status = response.status();
     let body = response
         .into_string()
-        .map_err(|_| AppError::network("NIM response was not valid text"))?;
+        .map_err(|_| AppError::network("AI provider response was not valid text"))?;
     if body.len() > 1_000_000 {
-        return Err(AppError::provider("NIM response exceeded 1MB"));
+        return Err(AppError::provider("AI provider response exceeded 1MB"));
     }
     Ok(HttpResponse { status, body })
 }

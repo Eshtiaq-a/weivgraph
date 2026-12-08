@@ -1,4 +1,4 @@
-mod ai;
+pub(crate) mod ai;
 mod app_info;
 mod boundary;
 mod capture;

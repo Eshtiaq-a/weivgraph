@@ -178,9 +178,12 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
   modeRef.current = mode;
   const loadedSessionRef = useRef(graphSessionKey);
 
-  // Bootstrap native SQLite workspace & Keychain status on startup.
+  // Bootstrap native SQLite workspace, Keychain status & transparent macOS root on startup.
   useEffect(() => {
     if (isControlledFixture) return;
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("macos-window-transparent", isTauri());
+    }
     void bootstrap();
     void refreshAiConfig();
   }, [bootstrap, isControlledFixture, refreshAiConfig]);
@@ -199,10 +202,11 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
     setSelection(EMPTY_SELECTION);
     setError(null);
     setLastCaptureNotice(null);
+    useAiStore.getState().setPendingProposal(null);
   }, [activeProject?.defaultView, graphSessionKey, isControlledFixture, storeGraph]);
 
   const applyEdit = useCallback(
-    (change: (current: GraphHistory) => EditResult) => {
+    (change: (current: GraphHistory) => EditResult): boolean => {
       try {
         const result = change(historyRef.current);
         const changed = result.history.graph !== historyRef.current.graph;
@@ -215,10 +219,11 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
         if (changed && !isControlledFixture && isTauri()) {
           queueGraphSave(result.history.graph);
         }
+        return true;
       } catch (caught) {
         if (caught instanceof WeivGraphError) {
           setError(caught.message);
-          return;
+          return false;
         }
         throw caught;
       }
@@ -335,9 +340,9 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
   }, [openInspectorTab, pickAndImportFiles]);
 
   const handleApplyProposal = useCallback(
-    (built: BuiltProposalOps) => {
-      if (built.ops.length === 0) return;
-      applyEdit((editing) => ({
+    (built: BuiltProposalOps): boolean => {
+      if (built.ops.length === 0) return false;
+      const ok = applyEdit((editing) => ({
         history: commit(editing, {
           projectId: editing.graph.projectId,
           baseRevision: editing.graph.revision,
@@ -348,9 +353,12 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
             ? { nodeIds: built.createdNodeIds, edgeIds: [] }
             : undefined,
       }));
-      requestAnimationFrame(() => {
-        canvasRef.current?.fit();
-      });
+      if (ok) {
+        requestAnimationFrame(() => {
+          canvasRef.current?.fit();
+        });
+      }
+      return ok;
     },
     [applyEdit],
   );
@@ -608,7 +616,12 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
   );
 
   return (
-    <div className="macos-window-transparent bg-background text-foreground flex h-full min-h-0 w-full overflow-hidden">
+    <div
+      className={cn(
+        "text-foreground flex h-full min-h-0 w-full overflow-hidden",
+        !isTauri() && "bg-background",
+      )}
+    >
       {!isControlledFixture ? (
         <ProjectSidebar
           onCaptureRegion={() => void handleCapture("region")}
@@ -619,6 +632,7 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
       <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top macOS Unified Liquid Glass Titlebar & View Switcher */}
         <header
+          data-tauri-drag-region
           className={cn(
             "glass-toolbar macos-titlebar-drag border-border flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5",
             (!sidebarOpen || isControlledFixture) && isTauri() && "macos-traffic-inset",
@@ -920,7 +934,7 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
         {/* Center Canvas + Collapsible Right Liquid Glass Inspector */}
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           <DropPasteLayer
-            className="relative min-h-0 min-w-0 flex-1"
+            className="bg-background relative min-h-0 min-w-0 flex-1"
             onPasteText={(text) => {
               setPastedText(text);
               setQuickNoteOpen(true);

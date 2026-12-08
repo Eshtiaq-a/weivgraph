@@ -406,9 +406,30 @@ fn read_image_preview_url(raw_uri: &str) -> Option<String> {
 #[tauri::command]
 pub fn source_delete(state: State<'_, AppState>, request: Value) -> Result<Deleted, String> {
     let request: SourceIdRequest = parse(request).map_err(reject)?;
-    let workspace = lock_workspace(&state);
-    sources::delete(workspace.connection(), &request.source_id).map_err(reject)?;
+    let raw_uri = {
+        let workspace = lock_workspace(&state);
+        let existing = sources::get(workspace.connection(), &request.source_id).map_err(reject)?;
+        sources::delete(workspace.connection(), &request.source_id).map_err(reject)?;
+        existing.raw_uri
+    };
+    if let Some(uri) = raw_uri {
+        unlink_managed_source_file(state.app_data_dir(), &uri);
+    }
     Ok(Deleted { deleted: true })
+}
+
+fn unlink_managed_source_file(app_data_dir: &std::path::Path, raw_uri: &str) {
+    let Ok(canonical_file) = std::fs::canonicalize(raw_uri) else {
+        return;
+    };
+    for subdir in ["captures", "imports"] {
+        if let Ok(managed_dir) = std::fs::canonicalize(app_data_dir.join(subdir)) {
+            if canonical_file.starts_with(&managed_dir) {
+                let _ = std::fs::remove_file(&canonical_file);
+                break;
+            }
+        }
+    }
 }
 
 #[cfg(test)]

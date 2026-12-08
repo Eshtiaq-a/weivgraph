@@ -152,8 +152,14 @@ export function ProjectSidebar({
         )}
       >
         {/* Top macOS Titlebar Safe Area & Drag Strip */}
-        <div className="macos-titlebar-drag macos-traffic-inset flex h-11 shrink-0 items-center justify-between pr-2.5">
-          <span className="truncate text-xs font-semibold tracking-tight text-foreground-secondary">
+        <div
+          data-tauri-drag-region
+          className="macos-titlebar-drag macos-traffic-inset flex h-11 shrink-0 items-center justify-between pr-2.5"
+        >
+          <span
+            data-tauri-drag-region
+            className="truncate text-xs font-semibold tracking-tight text-foreground-secondary"
+          >
             WeivGraph
           </span>
           <div className="macos-no-drag">

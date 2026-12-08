@@ -67,7 +67,10 @@ pub fn merge_proposals(partials: Vec<PartialProposal>) -> MergedProposal {
                 } else {
                     "concept".to_string()
                 };
-                let props = if check_props(&node.props).is_ok() {
+                let props = if check_props(&node.props).is_ok()
+                    && !crate::db::jsonutil::contains_credential_key(&serde_json::Value::Object(
+                        node.props.clone(),
+                    )) {
                     node.props.clone()
                 } else {
                     serde_json::Map::new()
@@ -179,7 +182,10 @@ pub fn merge_proposals(partials: Vec<PartialProposal>) -> MergedProposal {
             let weight = edge
                 .weight
                 .filter(|w| w.is_finite() && (0.0..=1.0).contains(w));
-            let props = if check_props(&edge.props).is_ok() {
+            let props = if check_props(&edge.props).is_ok()
+                && !crate::db::jsonutil::contains_credential_key(&serde_json::Value::Object(
+                    edge.props.clone(),
+                )) {
                 edge.props.clone()
             } else {
                 serde_json::Map::new()

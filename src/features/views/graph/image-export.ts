@@ -178,9 +178,72 @@ export function exportGraphImage(
 
 export const graphImageExportService: GraphImageExportService = {
   async exportImage(graph, options) {
+    if (options.format === "png" && canUseBrowserSvgRasterizer()) {
+      const scene = composeScene(graph, options);
+      const svg = renderGraphSvg(scene);
+      const retinaBytes = await rasterizeSvgToPng(svg, scene.width, scene.height, 2);
+      if (retinaBytes && retinaBytes.byteLength > 0) {
+        return {
+          format: "png",
+          filename: `weivgraph-${MODE_SLUG[graph.mode]}.png`,
+          mimeType: "image/png",
+          bytes: retinaBytes,
+          width: scene.width * 2,
+          height: scene.height * 2,
+          nodeCount: scene.nodeCount,
+          edgeCount: scene.edgeCount,
+        };
+      }
+    }
     return exportGraphImage(graph, options);
   },
 };
+
+function canUseBrowserSvgRasterizer(): boolean {
+  if (typeof document === "undefined" || typeof Image === "undefined") {
+    return false;
+  }
+  if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) {
+    return false;
+  }
+  return true;
+}
+
+async function rasterizeSvgToPng(
+  svg: string,
+  width: number,
+  height: number,
+  scale: number,
+): Promise<Uint8Array | null> {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return null;
+    }
+    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await new Promise<void>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve();
+      };
+      img.onerror = () => reject(new Error("SVG image decode failed"));
+      img.src = dataUrl;
+    });
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/png"),
+    );
+    if (!blob) {
+      return null;
+    }
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
 
 function composeScene(graph: ScreenGraph, options: ImageExportOptions): ExportScene {
   assertOptions(options);

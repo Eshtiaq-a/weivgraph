@@ -17,6 +17,14 @@ import { api, errorMessage, isTauri } from "@/services/api";
 
 export type SaveStatus = "saved" | "saving" | "unsaved" | "error" | "local";
 
+const EMPTY_NATIVE_BOOT_GRAPH: KnowledgeGraph = {
+  projectId: "00000000-0000-4000-8000-000000000000",
+  revision: 0,
+  nodes: [],
+  edges: [],
+  layouts: [],
+};
+
 const LAST_PROJECT_STORAGE_KEY = "weivgraph:lastProjectId";
 
 function readLastProjectId(): string | null {
@@ -160,7 +168,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
     loading: false,
     projects: [],
     activeProject: null,
-    activeGraph: fixtureGraph,
+    activeGraph: isTauri() ? EMPTY_NATIVE_BOOT_GRAPH : fixtureGraph,
     graphSessionKey: 0,
     sources: [],
     saveStatus: isTauri() ? "saved" : "local",
@@ -173,7 +181,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
           bootstrapped: true,
           loading: false,
           saveStatus: "local",
-          activeGraph: fixtureGraph,
+          activeGraph: isTauri() ? EMPTY_NATIVE_BOOT_GRAPH : fixtureGraph,
         });
         return;
       }
@@ -334,6 +342,16 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
     deleteProject: async (projectId) => {
       if (!isTauri()) return;
       try {
+        if (pendingTarget?.projectId === projectId) {
+          if (debounceTimer) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+          }
+          pendingTarget = null;
+        }
+        if (persistedSnapshot?.projectId === projectId) {
+          persistedSnapshot = null;
+        }
         await api.deleteProject(projectId);
         const remaining = await api.listProjects();
         if (remaining.length === 0) {

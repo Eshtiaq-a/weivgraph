@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPatch, commit, createHistory } from "./apply";
+import { applyPatch, commit, createHistory, undo } from "./apply";
 import { diffGraphOps } from "./diff";
 import { proposalToPatchOps } from "./proposal";
 import type { KnowledgeGraph } from "./schema";
@@ -154,5 +154,93 @@ describe("proposalToPatchOps and diffGraphOps", () => {
       ops: base.ops,
     });
     expect(applied.edges.map((e) => e.relation)).toEqual(["parent_of", "related_to"]);
+  });
+
+  it("removes connected and positioned nodes cleanly in simplify proposals and restores them on undo", () => {
+    const n1 = "00000000-0000-4000-8000-000000000001";
+    const n2 = "00000000-0000-4000-8000-000000000002";
+    const e1 = "00000000-0000-4000-8000-000000000011";
+    const initial: KnowledgeGraph = {
+      projectId: PROJECT_ID,
+      revision: 1,
+      nodes: [
+        {
+          id: n1,
+          projectId: PROJECT_ID,
+          label: "Keep",
+          summary: null,
+          kind: "concept",
+          props: {},
+          sourceIds: [],
+          origin: "user",
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        {
+          id: n2,
+          projectId: PROJECT_ID,
+          label: "Duplicate Noise",
+          summary: null,
+          kind: "concept",
+          props: {},
+          sourceIds: [],
+          origin: "ai",
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+      edges: [
+        {
+          id: e1,
+          projectId: PROJECT_ID,
+          sourceNodeId: n1,
+          targetNodeId: n2,
+          relation: "parent_of",
+          label: null,
+          weight: null,
+          props: {},
+          sourceIds: [],
+          origin: "ai",
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+      layouts: [
+        {
+          nodeId: n2,
+          viewMode: "knowledge_graph",
+          x: 120,
+          y: 80,
+          width: null,
+          height: null,
+        },
+      ],
+    };
+
+    const built = proposalToPatchOps(
+      initial,
+      {
+        nodes: [],
+        edges: [],
+        removedNodeIds: [n2],
+        removedEdgeIds: [],
+        notes: "Removed duplicate node",
+      },
+      { nextId: makeUuidSeq(), now: NOW },
+    );
+
+    const committed = commit(createHistory(initial), {
+      projectId: PROJECT_ID,
+      baseRevision: 1,
+      ops: built.ops,
+    });
+    expect(committed.graph.nodes.map((n) => n.id)).toEqual([n1]);
+    expect(committed.graph.edges).toEqual([]);
+    expect(committed.graph.layouts).toEqual([]);
+
+    const restored = undo(committed);
+    expect(restored.graph.nodes.map((n) => n.id)).toEqual([n1, n2]);
+    expect(restored.graph.edges.map((e) => e.id)).toEqual([e1]);
+    expect(restored.graph.layouts).toHaveLength(1);
   });
 });

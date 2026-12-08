@@ -40,8 +40,8 @@ import {
 export type ProposalReviewDialogProps = {
   /** Current graph to validate and resolve references against (defaults to `activeGraph` in `useWorkspaceStore`). */
   currentGraph?: KnowledgeGraph;
-  /** Invoked with validated `BuiltProposalOps` when the user clicks Accept Selected or Accept All. */
-  onApplyProposal: (built: BuiltProposalOps) => void;
+  /** Invoked with validated `BuiltProposalOps` when the user clicks Accept Selected or Accept All. Return `false` if apply failed. */
+  onApplyProposal: (built: BuiltProposalOps) => boolean | void;
 };
 
 export function ProposalReviewDialog({
@@ -104,7 +104,12 @@ export function ProposalReviewDialog({
     return proposalToPatchOps(currentGraph, pendingProposal.proposal);
   }, [pendingProposal, currentGraph]);
 
-  if (!pendingProposal || !selectedBuilt || !allBuilt) {
+  if (
+    !pendingProposal ||
+    pendingProposal.projectId !== currentGraph.projectId ||
+    !selectedBuilt ||
+    !allBuilt
+  ) {
     return null;
   }
 
@@ -169,16 +174,18 @@ export function ProposalReviewDialog({
     if (!selectedBuilt || selectedBuilt.ops.length === 0) {
       return;
     }
-    onApplyProposal(selectedBuilt);
-    setPendingProposal(null);
+    if (onApplyProposal(selectedBuilt) !== false) {
+      setPendingProposal(null);
+    }
   }
 
   function handleAcceptAll() {
     if (!allBuilt || allBuilt.ops.length === 0) {
       return;
     }
-    onApplyProposal(allBuilt);
-    setPendingProposal(null);
+    if (onApplyProposal(allBuilt) !== false) {
+      setPendingProposal(null);
+    }
   }
 
   function isEndpointActive(ref: string): boolean {

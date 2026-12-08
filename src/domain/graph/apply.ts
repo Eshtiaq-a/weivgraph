@@ -493,15 +493,21 @@ function editTarget(
   return applyOps(target, build(target)).graph;
 }
 
+const MAX_UNDO_HISTORY = 100;
+
 function pushHistory(history: GraphHistory, ops: GraphPatchOp[]): GraphHistory {
   const applied = applyOps(history.graph, ops);
   const entry: HistoryEntry = {
     forwardOps: structuredClone(ops),
     inverseOps: applied.inverseOps,
   };
+  const nextPast = [...history.past, entry];
   return {
     graph: applied.graph,
-    past: [...history.past, entry],
+    past:
+      nextPast.length > MAX_UNDO_HISTORY
+        ? nextPast.slice(nextPast.length - MAX_UNDO_HISTORY)
+        : nextPast,
     future: [],
   };
 }

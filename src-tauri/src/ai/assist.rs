@@ -471,7 +471,11 @@ pub fn sanitize_assist_proposal(
         if !limits::NODE_KINDS.contains(&node.kind.as_str()) {
             node.kind = "concept".to_string();
         }
-        if check_props(&node.props).is_err() {
+        if check_props(&node.props).is_err()
+            || crate::db::jsonutil::contains_credential_key(&serde_json::Value::Object(
+                node.props.clone(),
+            ))
+        {
             node.props = serde_json::Map::new();
         }
         node.source_ids
@@ -601,7 +605,11 @@ pub fn sanitize_assist_proposal(
         edge.weight = edge
             .weight
             .filter(|w| w.is_finite() && (0.0..=1.0).contains(w));
-        if check_props(&edge.props).is_err() {
+        if check_props(&edge.props).is_err()
+            || crate::db::jsonutil::contains_credential_key(&serde_json::Value::Object(
+                edge.props.clone(),
+            ))
+        {
             edge.props = serde_json::Map::new();
         }
         clean_edges.push(edge);

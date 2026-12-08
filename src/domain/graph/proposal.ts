@@ -221,17 +221,37 @@ export function proposalToPatchOps(
     createEdgeOps.push({ op: "create_edge", edge });
   }
 
-  const deleteEdgeOps: GraphPatchOp[] = [...removedEdgeSet].map((edgeId) => ({
+  const allRemovedEdgeIds = new Set<string>(removedEdgeSet);
+  for (const edge of graph.edges) {
+    if (removedNodeSet.has(edge.sourceNodeId) || removedNodeSet.has(edge.targetNodeId)) {
+      allRemovedEdgeIds.add(edge.id);
+    }
+  }
+
+  const deleteEdgeOps: GraphPatchOp[] = [...allRemovedEdgeIds].map((edgeId) => ({
     op: "delete_edge",
     edgeId,
   }));
+  const deleteLayoutOps: GraphPatchOp[] = graph.layouts
+    .filter((layout) => removedNodeSet.has(layout.nodeId))
+    .map((layout) => ({
+      op: "delete_layout",
+      nodeId: layout.nodeId,
+      viewMode: layout.viewMode,
+    }));
   const deleteNodeOps: GraphPatchOp[] = [...removedNodeSet].map((nodeId) => ({
     op: "delete_node",
     nodeId,
   }));
 
   return {
-    ops: [...deleteEdgeOps, ...deleteNodeOps, ...createNodeOps, ...createEdgeOps],
+    ops: [
+      ...deleteEdgeOps,
+      ...deleteLayoutOps,
+      ...deleteNodeOps,
+      ...createNodeOps,
+      ...createEdgeOps,
+    ],
     createdNodeIds,
     createdEdgeIds,
     warnings,

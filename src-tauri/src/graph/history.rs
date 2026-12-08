@@ -33,11 +33,17 @@ pub struct History {
     projects: HashMap<String, Stacks>,
 }
 
+const MAX_HISTORY_ENTRIES: usize = 100;
+
 impl History {
     /// Remember the graph from before an accepted patch and drop redo.
     pub fn record_change(&mut self, project_id: &str, before: GraphSnapshot) {
         let stacks = self.stacks(project_id);
         stacks.undo.push(before);
+        if stacks.undo.len() > MAX_HISTORY_ENTRIES {
+            let excess = stacks.undo.len() - MAX_HISTORY_ENTRIES;
+            stacks.undo.drain(0..excess);
+        }
         stacks.redo.clear();
     }
 
@@ -56,7 +62,12 @@ impl History {
     }
 
     pub fn push_undo(&mut self, project_id: &str, snapshot: GraphSnapshot) {
-        self.stacks(project_id).undo.push(snapshot);
+        let stacks = self.stacks(project_id);
+        stacks.undo.push(snapshot);
+        if stacks.undo.len() > MAX_HISTORY_ENTRIES {
+            let excess = stacks.undo.len() - MAX_HISTORY_ENTRIES;
+            stacks.undo.drain(0..excess);
+        }
     }
 
     pub fn push_redo(&mut self, project_id: &str, snapshot: GraphSnapshot) {
