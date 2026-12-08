@@ -18,7 +18,7 @@ globs:
 
 ## Structure
 
-Prefer feature folders: `features/views/*`, `features/sources`, `features/ai-review`, `features/editor`, `lib/knowledge-graph`, `lib/xyflow-adapter`, `lib/ipc`, `stores/`.
+Prefer feature folders: `features/views/*`, `features/sources`, `features/ai-review`, `features/editor`, `src/domain`, `src/contracts`, `lib/xyflow-adapter`, `stores/`.
 
 Avoid oversized components; one responsibility per module.
 

@@ -25,10 +25,7 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      "react-refresh/only-export-components": [
-        "warn",
-        { allowConstantExport: true },
-      ],
+      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
@@ -36,4 +33,28 @@ export default tseslint.config(
     },
   },
   eslintConfigPrettier,
+  {
+    files: ["src/domain/**/*.{ts,tsx}", "src/contracts/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "react",
+                "react-dom",
+                "reactflow",
+                "@xyflow/*",
+                "elkjs",
+                "@tauri-apps/*",
+              ],
+              message:
+                "Domain and contract modules must stay independent of React, XYFlow, ELK, and Tauri.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

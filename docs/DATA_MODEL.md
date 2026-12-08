@@ -139,18 +139,7 @@ type KnowledgeGraph = {
 
 ### AI proposal (before commit)
 
-```ts
-type GraphProposal = {
-  nodes: Array<Omit<ConceptNode, 'id'> & { tempId: string }>
-  edges: Array<Omit<RelationEdge, 'id'> & {
-    tempId: string
-    sourceTempId: string
-    targetTempId: string
-  }>
-  removedNodeIds?: string[]
-  removedEdgeIds?: string[]
-}
-```
+The executable proposal is `AiGraphResponse` in `src/contracts/ai.ts`. Endpoint fields are `sourceRef` and `targetRef` (`tmp_*` or an existing UUID). There is no position field.
 
 Proposals are validated, then mapped to real UUIDs inside `graph::apply_proposal`.
 

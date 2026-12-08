@@ -1,4 +1,7 @@
 mod commands;
+mod error;
+
+pub use error::{AppError, AppErrorCode};
 
 use commands::app_info::get_app_info;
 

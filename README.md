@@ -95,7 +95,7 @@ weivgraph/
 
 ## Documentation
 
-See [`docs/`](docs/) — especially [PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md), [SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md), [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md), and [ROADMAP.md](docs/ROADMAP.md).
+Contracts: [ARCHITECTURE.md](docs/ARCHITECTURE.md), [API_CONTRACTS.md](docs/API_CONTRACTS.md), [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md). Product and plan: [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md), [ROADMAP.md](docs/ROADMAP.md). macOS gaps: [MACOS_VERIFICATION.md](docs/MACOS_VERIFICATION.md).
 
 ## Architecture notes (foundation)
 

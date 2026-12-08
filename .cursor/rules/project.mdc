@@ -26,9 +26,10 @@ Tauri 2 · React · TypeScript · Vite · Tailwind · shadcn/ui · XYFlow/React 
 
 | Concern | Doc |
 |---------|-----|
-| Product | `docs/PRODUCT_REQUIREMENTS.md` |
-| Architecture | `docs/SYSTEM_ARCHITECTURE.md` |
-| Schema | `docs/DATA_MODEL.md` |
+| Product | `docs/PRODUCT_SPEC.md` |
+| Architecture | `docs/ARCHITECTURE.md` |
+| Contracts | `docs/API_CONTRACTS.md` and `src/domain`, `src/contracts` |
+| Schema | `docs/DATABASE_SCHEMA.md` |
 | UI | `docs/UI_UX_SPECIFICATION.md` |
 | AI | `docs/AI_PIPELINE.md` |
 | Security | `docs/SECURITY.md` |
