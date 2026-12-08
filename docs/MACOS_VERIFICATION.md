@@ -8,7 +8,7 @@ Development of this change ran on Linux. Nothing below was executed, signed, or 
 |-------|--------------------|
 | Developer ID signature | No Apple certificate on this VM |
 | Notarization and stapling | Requires Apple notary service and a signed app |
-| Keychain read/write | Linux has no macOS Keychain. `secrets` compiles that path; live writes are skipped when no key is available. The release workflow runs the credential tests on macOS. |
+| Keychain read/write | Linux has no macOS Keychain; `SecretStore` returns `unsupported`. The Keychain backend compiles on macOS. The release workflow runs those tests and skips live writes when no key is available. |
 | Native open/save dialogs | Not built. GTK file dialogs would not match the Mac ones |
 | `.app` / DMG bundle | Tauri bundling was not run. WebKitGTK is not installed here |
 | Finder icon and `icon.icns` | Present in the repo, not launched in Finder |
@@ -16,12 +16,18 @@ Development of this change ran on Linux. Nothing below was executed, signed, or 
 | System appearance | Theme logic is unit-tested in jsdom, not against macOS appearance |
 | Gatekeeper first launch | No notarized binary |
 
+## Credential store
+
+The Gemini API key uses one `SecretStore` trait. On macOS, `KeychainStore` writes a generic password through `security-framework`: service `weivgraph`, account `gemini-api-key`. The webview receives only whether a key is configured (`provider: "gemini"`). The key is not logged and is not written to SQLite or frontend storage.
+
+On Linux every method returns `unsupported`: Gemini API keys are stored in the macOS Keychain (service `weivgraph`, account `gemini-api-key`), and this platform cannot store them. There is no file, Secret Service, or environment-variable store. Unit tests use an in-memory double compiled only for tests.
+
 ## When a Mac is available
 
 1. `pnpm install && pnpm check && cd src-tauri && cargo test`
 2. `pnpm tauri:dev`. Confirm the design showcase, then Light, Dark, and System. Quit and reopen. The choice is `weivgraph.theme` in `localStorage`.
 3. `pnpm tauri:build`. Confirm `src-tauri/target/release/bundle/` contains a `.app` and a DMG. Launch the `.app` outside the dev server.
-4. After the secrets PR: set a Gemini key, confirm Keychain shows it, confirm the renderer only receives `{ configured: true, provider: "gemini" }`, and confirm the key is absent from the app bundle and from SQLite.
+4. Set a Gemini key. Keychain Access should show service `weivgraph`, account `gemini-api-key`. The renderer response is `{ configured: true, provider: "gemini" }`. The key is absent from the app bundle and from SQLite.
 5. After the dialog PR: open and save through the native panels and reject a path outside the user selection.
 6. Sign with Developer ID, notarize, staple, and publish the DMG on a GitHub Release. Credentials stay in CI secrets or the developer’s keychain. Never commit `.p12`, notary passwords, or API keys.
 

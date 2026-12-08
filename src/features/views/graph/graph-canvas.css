@@ -1,0 +1,22 @@
+.graph-canvas .react-flow__controls-button {
+  background-color: var(--surface);
+  border-bottom-color: var(--border);
+  fill: var(--foreground);
+}
+
+.graph-canvas .react-flow__controls-button:hover {
+  background-color: var(--muted);
+}
+
+.graph-canvas .react-flow__attribution {
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.graph-canvas .react-flow__edge-textbg {
+  fill: var(--surface);
+}
+
+.graph-canvas .react-flow__edge-text {
+  fill: var(--foreground-secondary);
+}

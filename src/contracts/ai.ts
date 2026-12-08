@@ -3,15 +3,24 @@ import { LIMITS } from "@/domain/limits";
 import { nodeKindSchema, propsSchema, relationKindSchema } from "@/domain/graph";
 
 /**
- * Gemini request and response contract.
+ * NIM and Gemini request and response contract.
  * The model returns `AiGraphResponse` only. The host wraps a validated proposal
- * in `AnalyzeResult`. No OpenAI shapes belong here.
+ * in `AnalyzeResult`. There is no OpenAI client.
  */
 
-export const AI_PROVIDER = "gemini" as const;
+export const AI_PROVIDERS = ["nim", "gemini"] as const;
+export const aiProviderSchema = z.enum(AI_PROVIDERS);
+export type AiProviderId = z.infer<typeof aiProviderSchema>;
 
-/** Change the model only here and in the matching Rust constant, together. */
+/** Primary provider. Gemini is the backup. */
+export const AI_PROVIDER = "nim" as const;
+
+/** Change these only together with the matching Rust constants. */
+export const DEFAULT_NIM_BASE_URL = "https://integrate.api.nvidia.com/v1";
+export const DEFAULT_NIM_TEXT_MODEL = "nvidia/nemotron-3-super-120b-a12b";
+export const DEFAULT_NIM_VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_VISION_MODEL = "gemini-2.5-flash";
 
 export const tempIdSchema = z.string().regex(/^tmp_[A-Za-z0-9_-]{1,64}$/);
 export const entityRefSchema = z.union([tempIdSchema, z.string().uuid()]);
@@ -111,6 +120,44 @@ export function parseAiGraphResponse(input: unknown): AiGraphResponse {
   return aiGraphResponseSchema.parse(input);
 }
 
+/**
+ * Drop one surrounding markdown fence. The schema still rejects non-JSON.
+ * A fence with a language tag other than `json` is left unchanged.
+ */
+export function stripMarkdownFence(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("```")) {
+    return trimmed;
+  }
+  const withoutOpen = trimmed.slice(3);
+  const newline = withoutOpen.indexOf("\n");
+  if (newline === -1) {
+    return trimmed;
+  }
+  const language = withoutOpen.slice(0, newline).trim().toLowerCase();
+  if (language !== "" && language !== "json") {
+    return trimmed;
+  }
+  let body = withoutOpen.slice(newline + 1);
+  if (body.endsWith("```")) {
+    body = body.slice(0, -3);
+  }
+  return body.trim();
+}
+
+/** Zod boundary for model text. Strips one fence, then rejects invalid JSON. */
+export function parseModelGraphText(text: string): AiGraphResponse {
+  const stripped = stripMarkdownFence(text);
+  try {
+    return parseAiGraphResponse(JSON.parse(stripped) as unknown);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return parseAiGraphResponse(stripped);
+    }
+    throw error;
+  }
+}
+
 export const analyzeRequestSchema = z
   .object({
     projectId: z.string().uuid(),
@@ -126,7 +173,14 @@ export const analyzeResultSchema = z
   .object({
     proposalId: z.string().uuid(),
     projectId: z.string().uuid(),
-    model: z.literal(DEFAULT_GEMINI_MODEL),
+    provider: aiProviderSchema,
+    model: z
+      .string()
+      .min(1)
+      .max(200)
+      .refine((id) => !id.startsWith("gpt-") && !id.startsWith("openai/"), {
+        message: "OpenAI models are not used",
+      }),
     proposal: aiGraphResponseSchema,
     warnings: z
       .array(z.string().max(LIMITS.warningMax))

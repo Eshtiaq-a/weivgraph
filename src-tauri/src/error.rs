@@ -37,6 +37,57 @@ impl AppError {
             details: None,
         }
     }
+
+    pub fn validation(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::Validation, message)
+    }
+
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::NotFound, message)
+    }
+
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::Conflict, message)
+    }
+
+    pub fn invariant(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::Invariant, message)
+    }
+
+    pub fn database(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::Database, message)
+    }
+
+    pub fn io(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::Io, message)
+    }
+
+    pub fn unsupported(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::Unsupported, message)
+    }
+
+    pub fn unconfigured(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::Unconfigured, message)
+    }
+
+    pub fn unauthorized(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::Unauthorized, message)
+    }
+
+    pub fn network(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::Network, message)
+    }
+
+    pub fn provider(message: impl Into<String>) -> Self {
+        Self::new(AppErrorCode::Provider, message)
+    }
+
+    /// Rejection string for a Tauri invoke. `details` is omitted when it is null.
+    pub fn to_invoke_string(&self) -> String {
+        serde_json::to_string(self).unwrap_or_else(|_| {
+            "{\"code\":\"internal\",\"message\":\"failed to serialize error\"}".to_string()
+        })
+    }
 }
 
 #[cfg(test)]
@@ -62,5 +113,22 @@ mod tests {
         let text = serde_json::to_string(&err).expect("serialize");
         let parsed: AppError = serde_json::from_str(&text).expect("deserialize");
         assert_eq!(parsed, err);
+    }
+
+    #[test]
+    fn serializes_provider_codes() {
+        assert_eq!(
+            AppError::unauthorized("Gemini rejected the API key").to_invoke_string(),
+            "{\"code\":\"unauthorized\",\"message\":\"Gemini rejected the API key\"}"
+        );
+        assert!(AppError::network("offline")
+            .to_invoke_string()
+            .contains("\"code\":\"network\""));
+        assert!(AppError::provider("invalid graph")
+            .to_invoke_string()
+            .contains("\"code\":\"provider\""));
+        assert!(AppError::unconfigured("missing key")
+            .to_invoke_string()
+            .contains("\"code\":\"unconfigured\""));
     }
 }

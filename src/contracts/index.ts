@@ -8,6 +8,8 @@ export {
   analyzeResultSchema,
   entityRefSchema,
   parseAiGraphResponse,
+  parseModelGraphText,
+  stripMarkdownFence,
   tempIdSchema,
 } from "./ai";
 export type {
@@ -26,7 +28,9 @@ export {
   aiSetCredentialRequestSchema,
   analyzeRequestResponseSchema,
   analyzeResultResponseSchema,
+  analyzeTextRequestSchema,
   commandNamesMatchMap,
+  connectionTestResultSchema,
   credentialClearedResultSchema,
   credentialSetResultSchema,
   credentialsStatusSchema,

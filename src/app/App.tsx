@@ -1,4 +1,4 @@
-import { DesignSystemShowcase } from "@/features/design-system/design-system-showcase";
+import { GraphWorkspace } from "@/features/views/graph";
 import { ModalLayer } from "@/components/layout/modal-layer";
 import { NotificationLayer } from "@/components/layout/notification-layer";
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -9,7 +9,7 @@ export default function App() {
     <ThemeProvider>
       <AppErrorBoundary>
         <ModalLayer>
-          <DesignSystemShowcase />
+          <GraphWorkspace />
         </ModalLayer>
         <NotificationLayer />
       </AppErrorBoundary>
