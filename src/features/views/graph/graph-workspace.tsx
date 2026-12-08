@@ -46,6 +46,7 @@ import {
   renameNode,
 } from "./editor-commands";
 import { fixtureGraph } from "./fixture";
+import { GraphExportDialog } from "./export-dialog";
 import { GraphCanvas, type GraphCanvasHandle } from "./graph-canvas";
 import { GraphInspector } from "./graph-inspector";
 import {
@@ -79,6 +80,7 @@ export function GraphWorkspace({ graph = fixtureGraph }: GraphWorkspaceProps) {
   const [selection, setSelection] = useState<EditorSelection>(EMPTY_SELECTION);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const canvasRef = useRef<GraphCanvasHandle>(null);
   const historyRef = useRef(history);
   historyRef.current = history;
@@ -303,6 +305,14 @@ export function GraphWorkspace({ graph = fixtureGraph }: GraphWorkspaceProps) {
             type="button"
             size="sm"
             variant="outline"
+            onClick={() => setExportOpen(true)}
+          >
+            Export
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
             onClick={() => canvasRef.current?.pan("left")}
           >
             Pan left
@@ -451,6 +461,11 @@ export function GraphWorkspace({ graph = fixtureGraph }: GraphWorkspaceProps) {
           />
         </div>
       </div>
+      <GraphExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        capture={() => canvasRef.current?.screenGraph() ?? null}
+      />
       <AlertDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>

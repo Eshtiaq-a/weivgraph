@@ -31,7 +31,9 @@ import {
   type PositionMemory,
 } from "./canvas-positions";
 import type { NodeMove } from "./editor-commands";
+import type { ScreenGraph } from "./image-export";
 import { CardFlowNode, ConceptFlowNode } from "./nodes";
+import { toScreenGraph } from "./screen-graph";
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -62,6 +64,8 @@ export type GraphCanvasHandle = {
   fit: () => void;
   pan: (direction: PanDirection) => void;
   positionOf: (nodeId: string) => Point | null;
+  /** Nodes and edges currently drawn, including dragged positions. */
+  screenGraph: () => ScreenGraph | null;
 };
 
 type GraphCanvasProps = {
@@ -99,6 +103,8 @@ function GraphCanvasInner({
   fitViewRef.current = fitView;
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const modeRef = useRef<ViewMode | null>(null);
@@ -235,6 +241,13 @@ function GraphCanvasInner({
       positionOf(nodeId) {
         const node = nodesRef.current.find((item) => item.id === nodeId);
         return node ? { x: node.position.x, y: node.position.y } : null;
+      },
+      screenGraph() {
+        const currentMode = modeRef.current;
+        if (!currentMode) {
+          return null;
+        }
+        return toScreenGraph(currentMode, nodesRef.current, edgesRef.current);
       },
     };
     if (!canvasRef) {
