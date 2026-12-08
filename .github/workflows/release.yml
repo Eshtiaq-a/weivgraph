@@ -69,6 +69,9 @@ jobs:
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
+      - name: Install Apple targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
       - name: Cache Rust
         uses: swatinem/rust-cache@v2
         with:
@@ -85,11 +88,11 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD != '' && secrets.APPLE_PASSWORD || secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: pnpm tauri build -- --target universal-apple-darwin --bundles dmg
+        run: pnpm tauri build --target universal-apple-darwin --bundles dmg
 
       - name: Build universal app
         if: env.APPLE_SIGNING_READY != 'true'
-        run: pnpm tauri build -- --target universal-apple-darwin --bundles app
+        run: pnpm tauri build --target universal-apple-darwin --bundles app
 
       - name: Ad-hoc sign and package DMG
         if: env.APPLE_SIGNING_READY != 'true'
