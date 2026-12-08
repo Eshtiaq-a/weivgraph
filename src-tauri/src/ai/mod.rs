@@ -3,6 +3,7 @@
 
 mod gemini;
 mod http;
+mod image;
 mod nim;
 mod parse;
 mod prompt;
@@ -14,4 +15,6 @@ pub(crate) use http::redact;
 pub(crate) use http::{HttpClient, HttpRequest, HttpResponse};
 pub(crate) use nim::{NimConfig, NimProvider};
 pub(crate) use parse::AiGraphResponse;
-pub(crate) use router::{analyze_with_fallback, AiSettings, ProviderKind};
+pub(crate) use router::{
+    analyze_image_with_fallback, analyze_with_fallback, AiSettings, ProviderKind,
+};

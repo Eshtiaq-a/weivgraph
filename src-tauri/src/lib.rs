@@ -2,6 +2,7 @@ mod ai;
 mod commands;
 mod db;
 mod error;
+mod extract;
 mod graph;
 mod limits;
 mod secrets;
@@ -14,7 +15,7 @@ use commands::{
     ai_set_settings, ai_test_connection, ai_test_gemini_connection, ai_test_nim_connection,
     get_app_info, graph_apply_patch, graph_get, graph_redo, graph_undo, project_create,
     project_delete, project_list, project_open, project_rename, project_set_default_view,
-    source_create_note, source_delete, source_list,
+    source_create_note, source_delete, source_import, source_list,
 };
 use tauri::Manager;
 
@@ -46,6 +47,7 @@ pub fn run() {
             graph_undo,
             graph_redo,
             source_create_note,
+            source_import,
             source_list,
             source_delete,
             ai_credentials_status,

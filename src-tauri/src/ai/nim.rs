@@ -105,6 +105,24 @@ impl AiProvider for NimProvider {
             self.complete(api_key, prompt)
         })
     }
+
+    fn propose_graph_from_image(
+        &self,
+        api_key: &str,
+        source_id: &str,
+        mime: &str,
+        bytes: &[u8],
+    ) -> Result<AiGraphResponse, AppError> {
+        super::image::propose_image(
+            api_key,
+            source_id,
+            "NIM",
+            mime,
+            bytes,
+            |prompt| self.complete_vision(api_key, prompt, mime, bytes),
+            |prompt| self.complete(api_key, prompt),
+        )
+    }
 }
 
 impl NimProvider {
@@ -113,6 +131,54 @@ impl NimProvider {
         let body = json!({
             "model": config.text_model,
             "messages": [{ "role": "user", "content": prompt }],
+            "temperature": 0.2,
+            "max_tokens": 8192,
+            "stream": false,
+            "response_format": { "type": "json_object" },
+            "guided_json": {
+                "type": "object",
+                "properties": {
+                    "nodes": { "type": "array" },
+                    "edges": { "type": "array" },
+                    "removedNodeIds": { "type": "array" },
+                    "removedEdgeIds": { "type": "array" },
+                    "notes": { "type": ["string", "null"] }
+                },
+                "required": ["nodes", "edges"]
+            }
+        });
+        let response = self.http.execute(&HttpRequest {
+            method: "POST",
+            url: endpoint(&config.base_url, "chat/completions"),
+            api_key: api_key.to_string(),
+            body: Some(body.to_string().into_bytes()),
+        })?;
+        if let Some(err) = status_error("NIM", response.status) {
+            return Err(err);
+        }
+        classify_nim(&response.body)
+    }
+
+    fn complete_vision(
+        &self,
+        api_key: &str,
+        prompt: &str,
+        mime: &str,
+        bytes: &[u8],
+    ) -> Result<ModelStep, AppError> {
+        let config = self.config();
+        let body = json!({
+            "model": config.vision_model,
+            "messages": [{
+                "role": "user",
+                "content": [
+                    { "type": "text", "text": prompt },
+                    {
+                        "type": "image_url",
+                        "image_url": { "url": super::image::data_url(mime, bytes) }
+                    }
+                ]
+            }],
             "temperature": 0.2,
             "max_tokens": 8192,
             "stream": false,
@@ -283,6 +349,26 @@ mod tests {
             http.calls.lock().unwrap()[0].0,
             "http://127.0.0.1:8000/v1/models"
         );
+    }
+
+    #[test]
+    fn vision_uses_one_chat_completion_and_keeps_the_source() {
+        let http = std::sync::Arc::new(ScriptedHttp::new(vec![Ok(envelope(&fixture()))]));
+        let provider = NimProvider::new(Box::new(Shared(http.clone())));
+        let source_id = "22222222-2222-4222-8222-222222222222";
+        let graph = provider
+            .propose_graph_from_image(FAKE_KEY, source_id, "image/png", b"\x89PNG\r\n\x1a\nrest")
+            .unwrap();
+        assert!(graph
+            .nodes
+            .iter()
+            .all(|node| node.source_ids == [source_id]));
+        let (url, body) = http.calls.lock().unwrap()[0].clone();
+        assert!(url.ends_with("/chat/completions"));
+        assert!(body.contains(DEFAULT_VISION_MODEL));
+        assert!(body.contains("image_url"));
+        assert!(!body.contains(FAKE_KEY));
+        assert_eq!(http.calls.lock().unwrap().len(), 1);
     }
 
     struct Shared(std::sync::Arc<ScriptedHttp>);

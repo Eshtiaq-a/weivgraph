@@ -148,6 +148,78 @@ fn run(
     })
 }
 
+pub fn analyze_image_with_fallback(
+    settings: &AiSettings,
+    nim: &dyn AiProvider,
+    gemini: &dyn AiProvider,
+    nim_key: Option<&str>,
+    gemini_key: Option<&str>,
+    source_id: &str,
+    mime: &str,
+    bytes: &[u8],
+) -> Result<ProviderChoice, AppError> {
+    let primary = settings.primary;
+    let secondary = primary.other();
+    let primary_key = key_for(primary, nim_key, gemini_key);
+    let secondary_key = key_for(secondary, nim_key, gemini_key);
+    let Some(primary_key) = primary_key else {
+        let Some(secondary_key) = secondary_key else {
+            return Err(AppError::unconfigured(
+                "No NVIDIA NIM or Gemini API key is configured",
+            ));
+        };
+        return run_image(
+            secondary,
+            provider(secondary, nim, gemini),
+            secondary_key,
+            source_id,
+            mime,
+            bytes,
+        );
+    };
+    match run_image(
+        primary,
+        provider(primary, nim, gemini),
+        primary_key,
+        source_id,
+        mime,
+        bytes,
+    ) {
+        Ok(choice) => Ok(choice),
+        Err(err) if settings.fallback && fallback_eligible(&err) => {
+            let Some(secondary_key) = secondary_key else {
+                return Err(err);
+            };
+            run_image(
+                secondary,
+                provider(secondary, nim, gemini),
+                secondary_key,
+                source_id,
+                mime,
+                bytes,
+            )
+        }
+        Err(err) => Err(err),
+    }
+}
+
+fn run_image(
+    kind: ProviderKind,
+    provider: &dyn AiProvider,
+    api_key: &str,
+    source_id: &str,
+    mime: &str,
+    bytes: &[u8],
+) -> Result<ProviderChoice, AppError> {
+    let model = provider.vision_model();
+    let proposal = provider.propose_graph_from_image(api_key, source_id, mime, bytes)?;
+    Ok(ProviderChoice {
+        provider: kind,
+        model,
+        proposal,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
@@ -296,6 +368,16 @@ mod tests {
             &self,
             _api_key: &str,
             _source_text: &str,
+        ) -> Result<AiGraphResponse, AppError> {
+            Err(AppError::new(AppErrorCode::Cancelled, "stopped"))
+        }
+
+        fn propose_graph_from_image(
+            &self,
+            _api_key: &str,
+            _source_id: &str,
+            _mime: &str,
+            _bytes: &[u8],
         ) -> Result<AiGraphResponse, AppError> {
             Err(AppError::new(AppErrorCode::Cancelled, "stopped"))
         }

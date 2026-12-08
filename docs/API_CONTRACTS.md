@@ -88,14 +88,14 @@ Ops: `create_node`, `update_node`, `delete_node`, `create_edge`, `update_edge`, 
 | `graph_undo` | `{ projectId }` | `{ graph: KnowledgeGraph }` | contract |
 | `graph_redo` | `{ projectId }` | `{ graph: KnowledgeGraph }` | contract |
 | `source_create_note` | `{ projectId, title, text }` | `IngestionResult` | contract |
-| `source_import` | `{ projectId, paths }` | `IngestionResult[]` | contract |
+| `source_import` | `{ projectId, paths }` | `IngestionResult[]` | implemented |
 | `source_list` | `{ projectId }` | `Source[]` | contract |
 | `source_delete` | `{ sourceId }` | `{ deleted: true }` | contract |
 | `ai_credentials_status` | none | `{ configured, provider: "gemini" }` | implemented |
 | `ai_set_credential` | `{ apiKey }` | `{ configured: true }` | implemented |
 | `ai_clear_credential` | none | `{ configured: false }` | implemented |
 | `ai_test_connection` | none | `{ ok: true, provider: "gemini", model: "gemini-2.5-flash" }` | implemented |
-| `ai_analyze` | `{ projectId, text }` | `AnalyzeResult` | implemented |
+| `ai_analyze` | `{ projectId, text }` or `{ projectId, sourceId }` | `AnalyzeResult` | implemented |
 | `ai_apply_proposal` | `{ projectId, proposalId }` | `{ graph: KnowledgeGraph }` | contract |
 | `ai_discard_proposal` | `{ proposalId }` | `{ discarded: true }` | contract |
 | `export_project` | `ExportRequest` | `ExportResult` | contract |
@@ -108,7 +108,7 @@ Name length max is 200. A note's text max is 200000 characters. Import accepts 1
 
 ## AI request and response
 
-`ai_analyze` currently accepts plain text: `{ projectId, text }`. `text` is at most 100000 characters. The response is still `AnalyzeResult`. `AnalyzeRequest` (`projectId`, `sourceIds`, `focus`, `includeExistingGraph`) remains the source-based request for a later packing step.
+`ai_analyze` accepts plain text `{ projectId, text }` or one ready image `{ projectId, sourceId }`. `text` is at most 100000 characters. An image source uses one vision call: NVIDIA NIM `nvidia/nemotron-3.5-super-vl-120b-a12b` by default, or Gemini `gemini-2.5-flash` multimodal when that backup route is selected. The response is still `AnalyzeResult`. The proposal is not stored. `AnalyzeRequest` (`projectId`, `sourceIds`, `focus`, `includeExistingGraph`) remains the packed request for a later step.
 
 `AnalyzeRequest`: `{ projectId, sourceIds, focus | null, includeExistingGraph }`
 
@@ -123,7 +123,7 @@ The model must return `AiGraphResponse` and nothing else:
 
 `sourceRef` and `targetRef` are either a `tempId` in this proposal or a UUID of a stored node. Refs must differ. Temp ids are unique across the proposal. At most 200 nodes and 400 edges. There is no position field. Layout runs after apply.
 
-`AnalyzeResult` is host-built: `{ proposalId, projectId, model, proposal, warnings }`. `model` must be `gemini-2.5-flash`. `ai_analyze` does not apply the proposal. `ai_apply_proposal` allocates UUIDs, checks invariants, bumps `revision`, and persists.
+`AnalyzeResult` is host-built: `{ proposalId, projectId, model, proposal, warnings }`. `model` is the NIM text model, the NIM vision model `nvidia/nemotron-3.5-super-vl-120b-a12b`, or the Gemini backup `gemini-2.5-flash`. `ai_analyze` does not apply or store the proposal. `ai_apply_proposal` allocates UUIDs, checks invariants, bumps `revision`, and persists.
 
 Strip a markdown fence before calling `parseAiGraphResponse`. The schema itself rejects non-JSON.
 

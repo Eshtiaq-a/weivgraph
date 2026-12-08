@@ -30,8 +30,12 @@ export const LIMITS = {
   /** Packer cap. Extracted text above this is refused, not silently chunked. */
   maxAnalyzeContextChars: 100_000,
   maxExtractBlocks: 5_000,
+  /** One extract block. Long pages and paragraphs are split, not dropped. */
+  extractChunkChars: 4_000,
   focusMax: 500,
   maxImportFiles: 20,
+  /** Host refuses a larger file before reading it into a source. */
+  maxImportFileBytes: 20 * 1024 * 1024,
   maxPatchOps: 500,
   aiNotesMax: 2_000,
   warningMax: 500,

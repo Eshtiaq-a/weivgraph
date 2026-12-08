@@ -3,6 +3,7 @@ import { analyzeResultSchema } from "./ai";
 import {
   IMPLEMENTED_COMMANDS,
   TAURI_COMMANDS,
+  analyzeImageRequestSchema,
   analyzeTextRequestSchema,
   commandNamesMatchMap,
   connectionTestResultSchema,
@@ -27,6 +28,7 @@ describe("Tauri command catalog", () => {
       "graph_undo",
       "graph_redo",
       "source_create_note",
+      "source_import",
       "source_list",
       "source_delete",
       "ai_credentials_status",
@@ -83,6 +85,19 @@ describe("Tauri command catalog", () => {
         apiKey: "test-gemini-key-not-real",
       }).success,
     ).toBe(false);
+    expect(
+      analyzeImageRequestSchema.safeParse({
+        projectId: "11111111-1111-4111-8111-111111111111",
+        sourceId: "22222222-2222-4222-8222-222222222222",
+      }).success,
+    ).toBe(true);
+    expect(
+      analyzeImageRequestSchema.safeParse({
+        projectId: "11111111-1111-4111-8111-111111111111",
+        sourceId: "22222222-2222-4222-8222-222222222222",
+        text: "Chlorophyll captures light.",
+      }).success,
+    ).toBe(false);
 
     const proposal = {
       nodes: [],
@@ -100,6 +115,12 @@ describe("Tauri command catalog", () => {
       warnings: [],
     };
     expect(analyzeResultSchema.safeParse(result).success).toBe(true);
+    expect(
+      analyzeResultSchema.safeParse({
+        ...result,
+        model: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      }).success,
+    ).toBe(true);
     expect(
       analyzeResultSchema.safeParse({
         ...result,

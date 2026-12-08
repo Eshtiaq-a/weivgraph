@@ -2,6 +2,7 @@
 
 use std::sync::Mutex;
 
+use base64::Engine;
 use serde_json::{json, Value};
 
 use super::http::{HttpClient, HttpRequest, HttpResponse, UreqClient};
@@ -11,7 +12,7 @@ use crate::error::AppError;
 
 /// Pinned with `DEFAULT_GEMINI_MODEL` in `src/contracts/ai.ts`.
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
-/// Gemini 2.5 Flash accepts image input. Vision analyze is not wired yet.
+/// Gemini 2.5 Flash accepts one image in a single `generateContent` call.
 pub const DEFAULT_GEMINI_VISION_MODEL: &str = "gemini-2.5-flash";
 pub const PROVIDER_ID: &str = "gemini";
 
@@ -29,6 +30,13 @@ pub trait AiProvider: Send + Sync {
     }
     fn test_connection(&self, api_key: &str) -> Result<(), AppError>;
     fn propose_graph(&self, api_key: &str, source_text: &str) -> Result<AiGraphResponse, AppError>;
+    fn propose_graph_from_image(
+        &self,
+        api_key: &str,
+        source_id: &str,
+        mime: &str,
+        bytes: &[u8],
+    ) -> Result<AiGraphResponse, AppError>;
 }
 
 pub struct GeminiProvider {
@@ -106,6 +114,24 @@ impl AiProvider for GeminiProvider {
             self.complete(api_key, prompt)
         })
     }
+
+    fn propose_graph_from_image(
+        &self,
+        api_key: &str,
+        source_id: &str,
+        mime: &str,
+        bytes: &[u8],
+    ) -> Result<AiGraphResponse, AppError> {
+        super::image::propose_image(
+            api_key,
+            source_id,
+            "Gemini",
+            mime,
+            bytes,
+            |prompt| self.complete_vision(api_key, prompt, mime, bytes),
+            |prompt| self.complete(api_key, prompt),
+        )
+    }
 }
 
 impl GeminiProvider {
@@ -113,6 +139,44 @@ impl GeminiProvider {
         let model = self.text();
         let body = json!({
             "contents": [{ "role": "user", "parts": [{ "text": prompt }] }],
+            "generationConfig": {
+                "temperature": 0.2,
+                "responseMimeType": "application/json"
+            }
+        });
+        let response = self.http.execute_google(&HttpRequest {
+            method: "POST",
+            url: format!("{API_ROOT}/{model}:generateContent"),
+            api_key: api_key.to_string(),
+            body: Some(body.to_string().into_bytes()),
+        })?;
+        if let Some(err) = status_error("Gemini", response.status) {
+            return Err(err);
+        }
+        classify_gemini(&response.body)
+    }
+
+    fn complete_vision(
+        &self,
+        api_key: &str,
+        prompt: &str,
+        mime: &str,
+        bytes: &[u8],
+    ) -> Result<ModelStep, AppError> {
+        let model = self.vision_model();
+        let body = json!({
+            "contents": [{
+                "role": "user",
+                "parts": [
+                    { "text": prompt },
+                    {
+                        "inlineData": {
+                            "mimeType": mime,
+                            "data": base64::engine::general_purpose::STANDARD.encode(bytes)
+                        }
+                    }
+                ]
+            }],
             "generationConfig": {
                 "temperature": 0.2,
                 "responseMimeType": "application/json"
@@ -180,6 +244,7 @@ mod tests {
     struct ScriptedHttp {
         responses: Mutex<Vec<Result<HttpResponse, AppError>>>,
         calls: Mutex<Vec<String>>,
+        bodies: Mutex<Vec<String>>,
     }
 
     impl ScriptedHttp {
@@ -188,6 +253,7 @@ mod tests {
             Self {
                 responses: Mutex::new(responses),
                 calls: Mutex::new(Vec::new()),
+                bodies: Mutex::new(Vec::new()),
             }
         }
     }
@@ -202,6 +268,7 @@ mod tests {
                 .unwrap_or_default();
             assert!(!body.contains(&request.api_key));
             self.calls.lock().unwrap().push(request.url.clone());
+            self.bodies.lock().unwrap().push(body);
             self.responses.lock().unwrap().pop().unwrap_or_else(|| {
                 Err(AppError::network(
                     "fake HTTP client has no scripted response",
@@ -272,6 +339,24 @@ mod tests {
                     .to_string()
             ]
         );
+    }
+
+    #[test]
+    fn vision_sends_one_multimodal_generate_content_call() {
+        let http = std::sync::Arc::new(ScriptedHttp::new(vec![Ok(envelope(&fixture()))]));
+        let provider = GeminiProvider::new(Box::new(Shared(http.clone())));
+        let source_id = "22222222-2222-4222-8222-222222222222";
+        let graph = provider
+            .propose_graph_from_image(FAKE_KEY, source_id, "image/png", b"\x89PNG\r\n\x1a\nrest")
+            .unwrap();
+        assert!(graph
+            .nodes
+            .iter()
+            .all(|node| node.source_ids == [source_id]));
+        assert_eq!(http.calls.lock().unwrap().len(), 1);
+        assert!(http.calls.lock().unwrap()[0].contains(":generateContent"));
+        assert!(http.bodies.lock().unwrap()[0].contains("inlineData"));
+        assert!(!http.bodies.lock().unwrap()[0].contains(FAKE_KEY));
     }
 
     struct Shared(std::sync::Arc<ScriptedHttp>);

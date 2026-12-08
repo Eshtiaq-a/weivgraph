@@ -77,6 +77,7 @@ export const IMPLEMENTED_COMMANDS = [
   "graph_undo",
   "graph_redo",
   "source_create_note",
+  "source_import",
   "source_list",
   "source_delete",
   "ai_credentials_status",
@@ -214,6 +215,19 @@ export const analyzeTextRequestSchema = z
   })
   .strict();
 
+/** One ready image source. The host makes one vision call and does not store the proposal. */
+export const analyzeImageRequestSchema = z
+  .object({
+    projectId: z.string().uuid(),
+    sourceId: z.string().uuid(),
+  })
+  .strict();
+
+export const analyzeCommandRequestSchema = z.union([
+  analyzeTextRequestSchema,
+  analyzeImageRequestSchema,
+]);
+
 export const projectResponseSchema = projectSchema;
 export const projectListResponseSchema = z.array(projectSummarySchema);
 export const projectOpenResponseSchema = projectSnapshotSchema;
@@ -309,7 +323,7 @@ export interface CommandMap {
     response: z.infer<typeof aiSettingsSchema>;
   };
   ai_analyze: {
-    request: z.infer<typeof analyzeTextRequestSchema>;
+    request: z.infer<typeof analyzeCommandRequestSchema>;
     response: AnalyzeResult;
   };
   ai_apply_proposal: {

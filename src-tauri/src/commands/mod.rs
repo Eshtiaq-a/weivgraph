@@ -24,7 +24,7 @@ pub use projects::{
     project_create, project_delete, project_list, project_open, project_rename,
     project_set_default_view,
 };
-pub use sources::{source_create_note, source_delete, source_list};
+pub use sources::{source_create_note, source_delete, source_import, source_list};
 
 pub(crate) fn reject(err: AppError) -> String {
     err.to_invoke_string()

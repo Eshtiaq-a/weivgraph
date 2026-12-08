@@ -6,7 +6,8 @@ use serde_json::Value;
 use tauri::State;
 
 use crate::ai::{
-    analyze_with_fallback, redact, AiGraphResponse, AiProvider, AiSettings, ProviderKind,
+    analyze_image_with_fallback, analyze_with_fallback, redact, AiGraphResponse, AiProvider,
+    AiSettings, ProviderKind,
 };
 use crate::db::ids::check_uuid;
 use crate::error::AppError;
@@ -144,6 +145,17 @@ pub fn ai_set_settings(
 #[tauri::command]
 #[allow(dead_code)]
 pub fn ai_analyze(state: State<'_, AppState>, request: Value) -> Result<AnalyzeOutcome, String> {
+    if request.get("sourceId").is_some() {
+        let loaded = {
+            let workspace = super::lock_workspace(&state);
+            load_ready_image(workspace.connection(), &request).map_err(reject)?
+        };
+        let secrets = lock_secrets(&state);
+        let settings = lock_ai_settings(&state);
+        let nim = lock_nim(&state);
+        let gemini = lock_gemini(&state);
+        return analyze_image(secrets.as_ref(), &settings, &nim, &gemini, loaded).map_err(reject);
+    }
     let secrets = lock_secrets(&state);
     let settings = lock_ai_settings(&state);
     let nim = lock_nim(&state);
@@ -247,6 +259,86 @@ pub(crate) fn analyze_text(
     Ok(AnalyzeOutcome {
         proposal_id: uuid::Uuid::new_v4().to_string(),
         project_id: text_request.project_id,
+        provider: choice.provider.as_str().to_string(),
+        model: choice.model,
+        proposal: choice.proposal,
+        warnings: Vec::new(),
+    })
+}
+
+#[derive(Debug)]
+struct LoadedImage {
+    project_id: String,
+    source_id: String,
+    mime: &'static str,
+    bytes: Vec<u8>,
+}
+
+fn load_ready_image(conn: &rusqlite::Connection, request: &Value) -> Result<LoadedImage, AppError> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Raw {
+        project_id: String,
+        source_id: String,
+    }
+    let raw: Raw = serde_json::from_value(request.clone())
+        .map_err(|_| AppError::validation("projectId and sourceId must be UUIDs"))?;
+    check_uuid(&raw.project_id, "projectId")?;
+    let source = crate::db::repo::sources::get(conn, &raw.source_id)?;
+    if source.project_id != raw.project_id {
+        return Err(AppError::not_found("source is not in this project"));
+    }
+    if source.kind != "image" || source.extract_status != "ready" {
+        return Err(AppError::validation(
+            "image analysis requires a ready image source",
+        ));
+    }
+    let raw_uri = source
+        .raw_uri
+        .ok_or_else(|| AppError::validation("image source has no file"))?;
+    let file = crate::extract::read_classified(&raw_uri)?;
+    if !file.import_type.is_image() {
+        return Err(AppError::validation("file contents do not match the type"));
+    }
+    if source.checksum.as_deref() != Some(file.checksum.as_str()) {
+        return Err(AppError::validation("image file changed since import"));
+    }
+    let mime = file
+        .import_type
+        .mime()
+        .ok_or_else(|| AppError::validation("file contents do not match the type"))?;
+    Ok(LoadedImage {
+        project_id: raw.project_id,
+        source_id: source.id,
+        mime,
+        bytes: file.bytes,
+    })
+}
+
+/// One vision call on the primary provider, with the existing fallback.
+/// The proposal is returned and is not written to SQLite.
+fn analyze_image(
+    store: &dyn SecretStore,
+    settings: &AiSettings,
+    nim: &crate::ai::NimProvider,
+    gemini: &crate::ai::GeminiProvider,
+    image: LoadedImage,
+) -> Result<AnalyzeOutcome, AppError> {
+    let nim_key = store.api_key(CredentialSlot::Nim)?;
+    let gemini_key = store.api_key(CredentialSlot::Gemini)?;
+    let choice = analyze_image_with_fallback(
+        settings,
+        nim,
+        gemini,
+        nim_key.as_deref(),
+        gemini_key.as_deref(),
+        &image.source_id,
+        image.mime,
+        &image.bytes,
+    )?;
+    Ok(AnalyzeOutcome {
+        proposal_id: uuid::Uuid::new_v4().to_string(),
+        project_id: image.project_id,
         provider: choice.provider.as_str().to_string(),
         model: choice.model,
         proposal: choice.proposal,
@@ -538,5 +630,50 @@ mod tests {
             "nvidia/nemotron-3.5-super-vl-120b-a12b"
         );
         assert_eq!(response.gemini_vision_model, "gemini-2.5-flash");
+    }
+
+    #[test]
+    fn image_analyze_returns_a_proposal_and_does_not_store_it() {
+        let mut workspace = crate::db::Workspace::open_in_memory().unwrap();
+        let project = crate::db::repo::projects::create(workspace.connection(), "Atlas").unwrap();
+        let dir = std::env::temp_dir().join(format!("weivgraph-vis-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shot.png");
+        std::fs::write(&path, b"\x89PNG\r\n\x1a\nrest").unwrap();
+        let imported = crate::db::repo::sources::import_paths(
+            workspace.connection_mut(),
+            &project.id,
+            &[path.to_string_lossy().into_owned()],
+        )
+        .unwrap();
+        let request = serde_json::json!({
+            "projectId": project.id,
+            "sourceId": imported[0].source.id,
+        });
+        let loaded = load_ready_image(workspace.connection(), &request).unwrap();
+        let store = MemorySecretStore::new();
+        store.set_api_key(CredentialSlot::Nim, NIM_KEY).unwrap();
+        let settings = AiSettings {
+            fallback: false,
+            ..AiSettings::default()
+        };
+        let nim = NimProvider::new(Box::new(Scripted::new(vec![Ok(graph_response("nim"))])));
+        let gemini = GeminiProvider::new(Box::new(Scripted::new(vec![])));
+        let result = analyze_image(&store, &settings, &nim, &gemini, loaded).unwrap();
+        assert_eq!(result.provider, "nim");
+        assert_eq!(result.model, "nvidia/nemotron-3.5-super-vl-120b-a12b");
+        let source_id = imported[0].source.id.clone();
+        assert!(result
+            .proposal
+            .nodes
+            .iter()
+            .all(|node| node.source_ids == [source_id.as_str()]));
+        assert!(!serde_json::to_string(&result).unwrap().contains(NIM_KEY));
+        let runs: i64 = workspace
+            .connection()
+            .query_row("SELECT COUNT(*) FROM generation_runs", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(runs, 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
