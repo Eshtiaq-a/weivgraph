@@ -27,6 +27,7 @@ describe("Tauri command catalog", () => {
       "graph_undo",
       "graph_redo",
       "source_create_note",
+      "source_import",
       "source_list",
       "source_delete",
       "ai_credentials_status",

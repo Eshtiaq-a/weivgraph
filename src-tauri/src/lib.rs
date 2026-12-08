@@ -14,7 +14,7 @@ use commands::{
     ai_analyze, ai_clear_credential, ai_credentials_status, ai_set_credential, ai_test_connection,
     get_app_info, graph_apply_patch, graph_get, graph_redo, graph_undo, project_create,
     project_delete, project_list, project_open, project_rename, project_set_default_view,
-    source_create_note, source_delete, source_list,
+    source_create_note, source_delete, source_import, source_list,
 };
 use tauri::Manager;
 
@@ -46,6 +46,7 @@ pub fn run() {
             graph_undo,
             graph_redo,
             source_create_note,
+            source_import,
             source_list,
             source_delete,
             ai_credentials_status,

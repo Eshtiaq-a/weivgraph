@@ -3,7 +3,7 @@
 //! `ai_set_credential` accepts an API key once. The key is not written to SQLite,
 //! logs, or an error message. `ai_analyze` accepts plain text and returns a
 //! validated proposal. `ai_apply_proposal` and `ai_discard_proposal` stay
-//! unregistered. `source_import` and `export_project` need filesystem ingress.
+//! unregistered. `export_project` needs a destination path.
 
 /// Invoke names registered in `lib.rs`.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -20,6 +20,7 @@ pub const REGISTERED_COMMANDS: &[&str] = &[
     "graph_undo",
     "graph_redo",
     "source_create_note",
+    "source_import",
     "source_list",
     "source_delete",
     "ai_credentials_status",
@@ -30,12 +31,8 @@ pub const REGISTERED_COMMANDS: &[&str] = &[
 ];
 
 #[cfg_attr(not(test), allow(dead_code))]
-pub const DEFERRED_COMMANDS: &[&str] = &[
-    "source_import",
-    "ai_apply_proposal",
-    "ai_discard_proposal",
-    "export_project",
-];
+pub const DEFERRED_COMMANDS: &[&str] =
+    &["ai_apply_proposal", "ai_discard_proposal", "export_project"];
 
 #[cfg(test)]
 mod tests {

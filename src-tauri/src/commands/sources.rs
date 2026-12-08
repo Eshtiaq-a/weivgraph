@@ -26,6 +26,13 @@ struct ProjectIdRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ImportRequest {
+    project_id: String,
+    paths: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SourceIdRequest {
     source_id: String,
 }
@@ -42,6 +49,21 @@ pub fn source_create_note(
         &request.project_id,
         &request.title,
         &request.text,
+    )
+    .map_err(reject)
+}
+
+#[tauri::command]
+pub fn source_import(
+    state: State<'_, AppState>,
+    request: Value,
+) -> Result<Vec<IngestionResult>, String> {
+    let request: ImportRequest = parse(request).map_err(reject)?;
+    let mut workspace = lock_workspace(&state);
+    sources::import_paths(
+        workspace.connection_mut(),
+        &request.project_id,
+        &request.paths,
     )
     .map_err(reject)
 }

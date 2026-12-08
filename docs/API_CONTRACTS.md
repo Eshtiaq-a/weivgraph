@@ -88,7 +88,7 @@ Ops: `create_node`, `update_node`, `delete_node`, `create_edge`, `update_edge`, 
 | `graph_undo` | `{ projectId }` | `{ graph: KnowledgeGraph }` | contract |
 | `graph_redo` | `{ projectId }` | `{ graph: KnowledgeGraph }` | contract |
 | `source_create_note` | `{ projectId, title, text }` | `IngestionResult` | contract |
-| `source_import` | `{ projectId, paths }` | `IngestionResult[]` | contract |
+| `source_import` | `{ projectId, paths }` | `IngestionResult[]` | implemented |
 | `source_list` | `{ projectId }` | `Source[]` | contract |
 | `source_delete` | `{ sourceId }` | `{ deleted: true }` | contract |
 | `ai_credentials_status` | none | `{ configured, provider: "gemini" }` | implemented |
