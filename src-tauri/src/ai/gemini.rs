@@ -15,17 +15,20 @@ use crate::error::AppError;
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
 /// Gemini 2.5 Flash accepts image input. Vision analyze is not wired yet.
 pub const DEFAULT_GEMINI_VISION_MODEL: &str = "gemini-2.5-flash";
+#[allow(dead_code)]
 pub const PROVIDER_ID: &str = "gemini";
 
 const API_ROOT: &str = "https://generativelanguage.googleapis.com/v1beta/models";
 
 pub trait AiProvider: Send + Sync {
+    #[allow(dead_code)]
     fn id(&self) -> &'static str {
         PROVIDER_ID
     }
     fn text_model(&self) -> String {
         DEFAULT_GEMINI_MODEL.to_string()
     }
+    #[allow(dead_code)]
     fn vision_model(&self) -> String {
         DEFAULT_GEMINI_VISION_MODEL.to_string()
     }

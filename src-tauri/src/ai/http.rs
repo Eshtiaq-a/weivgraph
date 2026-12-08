@@ -111,6 +111,19 @@ fn read_response(response: ureq::Response) -> Result<HttpResponse, AppError> {
     Ok(HttpResponse { status, body })
 }
 
+pub fn redact(message: &str, secret: &str, max_chars: usize) -> String {
+    let cleaned = if secret.is_empty() {
+        message.to_string()
+    } else {
+        message.replace(secret, "[redacted]")
+    };
+    if char_len(&cleaned) <= max_chars {
+        cleaned
+    } else {
+        cleaned.chars().take(max_chars).collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,18 +139,5 @@ mod tests {
         let redacted = redact(&value, key, 100);
         assert!(!redacted.contains(key));
         assert!(redacted.contains("[redacted]"));
-    }
-}
-
-pub fn redact(message: &str, secret: &str, max_chars: usize) -> String {
-    let cleaned = if secret.is_empty() {
-        message.to_string()
-    } else {
-        message.replace(secret, "[redacted]")
-    };
-    if char_len(&cleaned) <= max_chars {
-        cleaned
-    } else {
-        cleaned.chars().take(max_chars).collect()
     }
 }

@@ -41,7 +41,7 @@ pub fn check_props(props: &Map<String, Value>) -> Result<(), AppError> {
     }
     for key in props.keys() {
         let len = char_len(key);
-        if len < 1 || len > limits::PROPS_KEY_MAX {
+        if !(1..=limits::PROPS_KEY_MAX).contains(&len) {
             return Err(AppError::validation(format!(
                 "props keys must be 1 to {} characters",
                 limits::PROPS_KEY_MAX

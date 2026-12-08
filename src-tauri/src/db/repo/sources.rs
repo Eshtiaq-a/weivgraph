@@ -143,7 +143,7 @@ fn insert_source(conn: &Connection, source: &Source) -> Result<(), AppError> {
 pub fn normalize_title(title: &str) -> Result<String, AppError> {
     let trimmed = title.trim();
     let len = char_len(trimmed);
-    if len < 1 || len > limits::NOTE_TITLE_MAX {
+    if !(1..=limits::NOTE_TITLE_MAX).contains(&len) {
         return Err(AppError::validation("title must be 1 to 200 characters"));
     }
     Ok(trimmed.to_string())
