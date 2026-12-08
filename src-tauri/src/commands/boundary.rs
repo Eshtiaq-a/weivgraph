@@ -26,6 +26,10 @@ pub const REGISTERED_COMMANDS: &[&str] = &[
     "ai_set_credential",
     "ai_clear_credential",
     "ai_test_connection",
+    "ai_test_nim_connection",
+    "ai_test_gemini_connection",
+    "ai_get_settings",
+    "ai_set_settings",
     "ai_analyze",
 ];
 
@@ -48,6 +52,10 @@ mod tests {
             "ai_set_credential",
             "ai_clear_credential",
             "ai_test_connection",
+            "ai_test_nim_connection",
+            "ai_test_gemini_connection",
+            "ai_get_settings",
+            "ai_set_settings",
             "ai_analyze",
         ] {
             assert!(REGISTERED_COMMANDS.contains(&name), "{name} is registered");

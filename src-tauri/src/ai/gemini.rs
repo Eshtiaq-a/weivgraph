@@ -52,17 +52,15 @@ impl GeminiProvider {
     }
 
     fn text(&self) -> String {
-        self.text_model.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.text_model
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 }
 
 pub fn production_gemini() -> GeminiProvider {
     GeminiProvider::new(Box::new(UreqClient::new()))
-}
-
-/// Kept so existing startup code compiles until the router owns both providers.
-pub fn production_provider() -> GeminiProvider {
-    production_gemini()
 }
 
 impl AiProvider for GeminiProvider {
@@ -75,7 +73,10 @@ impl AiProvider for GeminiProvider {
     }
 
     fn vision_model(&self) -> String {
-        self.vision_model.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.vision_model
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     fn test_connection(&self, api_key: &str) -> Result<(), AppError> {
@@ -202,7 +203,9 @@ mod tests {
             assert!(!body.contains(&request.api_key));
             self.calls.lock().unwrap().push(request.url.clone());
             self.responses.lock().unwrap().pop().unwrap_or_else(|| {
-                Err(AppError::network("fake HTTP client has no scripted response"))
+                Err(AppError::network(
+                    "fake HTTP client has no scripted response",
+                ))
             })
         }
     }
@@ -264,7 +267,10 @@ mod tests {
         let seen = http.calls.lock().unwrap().clone();
         assert_eq!(
             seen,
-            vec!["https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash".to_string()]
+            vec![
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash"
+                    .to_string()
+            ]
         );
     }
 

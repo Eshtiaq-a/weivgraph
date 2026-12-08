@@ -4,7 +4,7 @@ use security_framework::passwords::{
     delete_generic_password, get_generic_password, set_generic_password,
 };
 
-use super::{SecretStore, KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE};
+use super::{CredentialSlot, SecretStore, KEYCHAIN_SERVICE};
 use crate::error::AppError;
 
 /// `errSecItemNotFound`.
@@ -13,25 +13,21 @@ const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 pub(crate) struct KeychainStore;
 
 impl SecretStore for KeychainStore {
-    fn is_configured(&self) -> Result<bool, AppError> {
-        Ok(self.api_key()?.is_some())
-    }
-
-    fn set_api_key(&self, api_key: &str) -> Result<(), AppError> {
-        set_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, api_key.as_bytes())
+    fn set_api_key(&self, slot: CredentialSlot, api_key: &str) -> Result<(), AppError> {
+        set_generic_password(KEYCHAIN_SERVICE, slot.account(), api_key.as_bytes())
             .map_err(|err| keychain_error("write", err.code()))
     }
 
-    fn clear_api_key(&self) -> Result<(), AppError> {
-        match delete_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT) {
+    fn clear_api_key(&self, slot: CredentialSlot) -> Result<(), AppError> {
+        match delete_generic_password(KEYCHAIN_SERVICE, slot.account()) {
             Ok(()) => Ok(()),
             Err(err) if err.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
             Err(err) => Err(keychain_error("delete", err.code())),
         }
     }
 
-    fn api_key(&self) -> Result<Option<String>, AppError> {
-        match get_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT) {
+    fn api_key(&self, slot: CredentialSlot) -> Result<Option<String>, AppError> {
+        match get_generic_password(KEYCHAIN_SERVICE, slot.account()) {
             Ok(bytes) => {
                 let key = String::from_utf8(bytes)
                     .map_err(|_| AppError::io("Keychain item is not valid UTF-8"))?;
