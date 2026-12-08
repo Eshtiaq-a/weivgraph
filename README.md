@@ -1,123 +1,88 @@
 # WeivGraph
 
-**WeivGraph** is an AI-powered visual knowledge workspace for macOS. Users capture thoughts, screenshots, and documents, then turn them into editable visual knowledge structures (mind maps, trees, knowledge graphs, and concept cards).
+**WeivGraph** is a local-first macOS visual knowledge management desktop application. Capture screenshots, paste video notes or scattered thoughts, drop PDFs, images, or Markdown files, and turn unstructured inputs into editable, interconnected visual knowledge across four synchronized projections: **Knowledge Graph**, **Mind Map**, **Tree Diagram**, and **Concept Cards**.
 
-This repository currently includes the **PROMPT 01 foundation** plus the **PROMPT 02 design system**: Tauri 2 + React + TypeScript + Vite, semantic tokens, light/dark/system themes, reusable UI/layout components, and an in-app design showcase. Graph editing, SQLite, and Gemini are intentionally not implemented yet.
-
-Design system details: [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md).
+> **Agent / Developer Handoff:** See [`HANDOFF.md`](HANDOFF.md) for the complete architecture summary, file ownership map, implemented Tauri IPC commands, and test verification checklist.
 
 ## Stack
 
-| Layer | Choice |
-|-------|--------|
-| Shell | Tauri 2 |
-| UI | React + TypeScript + Vite |
-| Styling | Tailwind CSS (+ shadcn/ui ready via `components.json`) |
-| State | Zustand |
-| Validation | Zod |
-| Native | Rust |
-| AI (later) | Google Gemini API via Rust + Keychain |
-| Graph (later) | React Flow / XYFlow + ELK.js |
-| DB (later) | SQLite |
+| Layer | Technology |
+|---|---|
+| Desktop Shell | Tauri 2 (`titleBarStyle: Overlay`, macOS vibrancy + Liquid Glass chrome, native menu bar) |
+| Frontend | React 19 + TypeScript + Vite 6 |
+| Styling | Tailwind CSS 4 + semantic tokens + Liquid Glass chrome (`src/app/liquid-glass.css`) + shadcn/Radix UI |
+| Graph Domain & Views | Renderer-independent `KnowledgeGraph` (`src/domain/graph`) → XYFlow / React Flow + ELK.js |
+| State & Validation | Zustand + Zod |
+| Native Backend & Persistence | Rust + SQLite (`rusqlite` bundled, migrations in `src-tauri/migrations/0001_init.sql`) |
+| AI Providers | **NVIDIA NIM** (primary) + **Google Gemini** (automatic fallback), keys in macOS Keychain |
+
+## Key Capabilities
+
+- **4 Synchronized Views:** Switch seamlessly between **Mind Map**, **Tree**, **Knowledge Graph**, and **Concept Cards** (`⌘1`–`⌘4`) over one canonical `KnowledgeGraph` without data loss.
+- **Native macOS Input Surfaces:**
+  - **Capture Screenshot:** Region (`⌘⇧2`) or Window (`⌘⌥2`) via native macOS `screencapture`, with Screen Recording permission guidance.
+  - **Clipboard Paste (`⌘V`):** Paste a clipboard image (e.g. from `⌘⌃⇧4`) to import as an image source, or paste text to open Quick Note.
+  - **Drag & Drop:** Drop PDF, PNG, JPG, WEBP, TXT, or Markdown files anywhere onto the window.
+  - **Native File Picker (`⌘O`):** Multi-file macOS open dialog via `tauri-plugin-dialog`.
+  - **Quick Note / Video Notes (`⌘⇧N`):** Write or paste notes while watching lectures or tutorials and generate a graph directly.
+  - **Multi-Source Synthesis:** Select multiple imported PDFs, screenshots, and notes in the **Sources** inspector tab and synthesize them into one unified graph.
+- **NVIDIA NIM + Google Gemini AI Pipeline:**
+  - Separate API keys stored in **macOS Keychain** (never stored in SQLite, localStorage, or logs), configurable primary provider, automatic outage fallback, and live connection testing in **Settings (`⌘,`)**.
+  - Automatic paragraph/page chunking for long PDFs and notes, multimodal vision analysis for screenshots/images, proposal merging & label deduplication, and `sourceIds` provenance.
+  - **Reversible Proposal Review:** Preview proposed concepts, connections, and removals; choose **Accept All**, **Accept Selected**, or **Discard** — applied as a single undoable `GraphPatch`.
+  - **Context-Aware AI Assist:** Expand concept, explain concept, summarize into node, explain relationship, find missing connections, improve structure, and simplify graph.
+- **Local-First SQLite Persistence & Export:**
+  - Multi-space project sidebar (create, rename, switch, delete) with debounced SQLite autosave and live save-status indicator.
+  - High-resolution **SVG** and **PNG** export (full graph or selected nodes; light, dark, or transparent background) saved via the native macOS Save panel (`⌘E`).
+  - Spotlight-style **Command Menu (`⌘K`)** for keyboard-driven navigation.
 
 ## Prerequisites (macOS)
 
-- [Node.js](https://nodejs.org/) 20+ and [pnpm](https://pnpm.io/)
-- [Rust](https://rustup.rs/) stable
+- [Node.js](https://nodejs.org/) 22+ and `pnpm` 10 (`corepack enable`)
+- [Rust](https://rustup.rs/) (`1.94`, pinned in `rust-toolchain.toml`)
 - Xcode Command Line Tools
-- Tauri Linux/macOS prerequisites: https://tauri.app/start/prerequisites/
 
-## Setup
+## Setup & Development
 
 ```bash
 pnpm install
-```
 
-## Development
-
-```bash
-# Native desktop window (recommended)
+# Launch the native macOS desktop application
 pnpm tauri:dev
 
-# Frontend only (Vite). Tauri IPC will fail in a plain browser — expected.
+# Frontend-only Vite dev server (falls back to in-memory sample fixture without SQLite/Keychain)
 pnpm dev
 ```
 
-## Checks
+## Quality Checks
 
 ```bash
-pnpm typecheck
-pnpm lint
-pnpm test
-pnpm build
-# or all of the above:
+# TypeScript + ESLint + Vitest + Vite production build
 pnpm check
+
+# Rust formatting, strict Clippy, and backend unit tests
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
-Rust unit tests:
-
-```bash
-cd src-tauri && cargo test
-```
-
-## Production build
+## Production Build & Install
 
 ```bash
 pnpm tauri:build
 ```
 
-Artifacts are produced under `src-tauri/target/release/bundle/`.
+Bundles are written under `src-tauri/target/release/bundle/`. For unsigned/ad-hoc signed DMG installation from [GitHub Releases](https://github.com/Eshtiaq-a/weivgraph/releases):
 
-## Install
-
-Download the `.dmg` from [GitHub Releases](https://github.com/Eshtiaq-a/weivgraph/releases).
-
-1. Open the disk image and drag WeivGraph to Applications.
-2. For the first launch, right-click WeivGraph and choose Open, or use System Settings > Privacy & Security > Open Anyway.
-3. If macOS still blocks the app:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/WeivGraph.app
-```
-
-The published DMG is ad-hoc signed so it can launch on Apple Silicon. It is not notarized.
-
-## Repository layout
-
-```
-weivgraph/
-├── .cursor/rules/       # Agent / contributor rules
-├── docs/                # Product & architecture specs
-├── src/                 # React frontend
-│   ├── app/
-│   ├── components/
-│   ├── features/
-│   ├── hooks/
-│   ├── lib/
-│   ├── services/        # Typed IPC clients (no secrets)
-│   ├── stores/
-│   ├── types/
-│   └── utils/
-├── src-tauri/           # Tauri + Rust host
-│   ├── capabilities/
-│   ├── migrations/      # Reserved for SQLite (later)
-│   └── src/commands/
-├── tests/
-├── components.json      # shadcn/ui config
-└── package.json
-```
+1. Open the `.dmg` and drag **WeivGraph** to **Applications**.
+2. On first launch, right-click **WeivGraph** → **Open** (or allow in **System Settings → Privacy & Security → Open Anyway**).
+3. If macOS Gatekeeper still quarantines the ad-hoc bundle:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/WeivGraph.app
+   ```
 
 ## Documentation
 
-Contracts: [ARCHITECTURE.md](docs/ARCHITECTURE.md), [API_CONTRACTS.md](docs/API_CONTRACTS.md), [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md). Product and plan: [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md), [ROADMAP.md](docs/ROADMAP.md). macOS gaps: [MACOS_VERIFICATION.md](docs/MACOS_VERIFICATION.md).
-
-## Architecture notes (foundation)
-
-- Frontend never holds Gemini API keys or touches SQLite/filesystem directly.
-- IPC goes through typed services (`src/services`) validated with Zod.
-- Business/host logic stays in Rust command modules under `src-tauri/src/commands`.
-- `components/ui` and `components/layout` hold the shared design system; the app currently opens the design showcase.
-
-## License
-
-TBD.
+- Engineering Handoff & Progress Log: [`HANDOFF.md`](HANDOFF.md)
+- System & Domain Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md)
+- IPC & AI Contracts: [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md), [`docs/AI_PIPELINE.md`](docs/AI_PIPELINE.md)
+- Database & Security: [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md), [`docs/SECURITY.md`](docs/SECURITY.md)
+- Roadmap & Release: [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md)

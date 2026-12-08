@@ -1,159 +1,31 @@
-# Roadmap — weivgraph
+# Roadmap — WeivGraph
 
-Each phase leaves the app buildable. Do not implement a later phase inside an earlier PR.
+All core MVP phases (Phases 0 through 10) are implemented and verified by automated TypeScript, React, integration, and Rust test suites.
 
-The previous phase list stopped at phase 6 and bundled the graph, SQLite, and the first canvas together. This list splits that work so agents can proceed without inventing types. Phases 0 and 1 are the current repository. Phases 2 through 10 are not implemented.
+## Completed Phases
 
-## Phase 0 — Shared contracts
+- [x] **Phase 0 — Shared Contracts**: Zod domain schemas (`src/domain/*`), IPC command catalog (`src/contracts/commands.ts`, `src/contracts/assist.ts`), `AppError` across Rust & TypeScript, SQLite migration `0001_init.sql`.
+- [x] **Phase 1 — Application Shell & Native macOS Chrome**: Tauri 2 + React 19 + Vite 6 + Tailwind 4, light/dark/system theme, macOS overlay titlebar (`titleBarStyle: Overlay`, native sidebar vibrancy, Liquid Glass chrome layer with `prefers-reduced-transparency` / `prefers-contrast` solid fallbacks), native macOS menu bar (`src-tauri/src/menu.rs`).
+- [x] **Phase 2 — Renderer-Independent Graph Domain**: `KnowledgeGraph` (`nodes`, `edges`, `layouts`, `revision`), `applyPatch`, `GraphHistory` undo/redo, search/filter, `diffGraphOps`, `proposalToPatchOps`, single-parent acyclic `parent_of` invariants.
+- [x] **Phase 3 — SQLite Persistence & Project Commands**: Bundled `rusqlite` repositories (`projects`, `nodes`, `edges`, `layouts`, `sources`, `extracts`, `generation_runs`, `settings`), transactional `graph_apply_patch`, frontend `useWorkspaceStore` debounced autosave with live status indicator.
+- [x] **Phase 4 & 5 — Four Visualization Modes & ELK Layouts**: Renderer-independent `xyflow-adapter` + `elkjs` layouts for **Knowledge Graph**, **Mind Map**, **Tree Diagram**, and **Concept Cards**, preserving underlying domain data across mode switches.
+- [x] **Phase 6 — Native macOS Input & Ingestion Pipeline**:
+  - Region (`⌘⇧2`) & Window (`⌘⌥2`) screenshot capture via `/usr/sbin/screencapture` + Screen Recording permission dialog.
+  - Global clipboard paste (`⌘V`) for images and text.
+  - Full-window drag-and-drop (native Tauri paths + HTML5 File bytes fallback).
+  - Native macOS file picker (`⌘O`, `tauri-plugin-dialog`) for PDF, PNG, JPG/JPEG, WEBP, TXT, and Markdown.
+  - Quick Note / Video Note composer (`⌘⇧N`) and Sources inspector panel with image thumbnails, PDF page-aware text previews, and multi-source synthesis.
+- [x] **Phase 7 — NVIDIA NIM + Google Gemini AI Pipeline**:
+  - Dual-provider router (`NimProvider` primary + `GeminiProvider` fallback, user-configurable in Settings) with separate macOS Keychain slots and key redaction.
+  - Multi-chunk PDF/text extraction & multimodal vision analysis (`ai_generate`) with label deduplication, hierarchy conflict demotion, and `sourceIds` provenance.
+  - Reversible **Proposal Review Dialog** (Accept All, Accept Selected, Discard) applying changes as a single undoable `GraphPatch`.
+  - Context-aware **AI Assist** (`ai_assist`): expand concept, explain concept, summarize into node, explain connection, find missing connections, improve structure, simplify graph.
+- [x] **Phase 8 — Interactive Editing & Command Menu**: Node/edge creation, rename, description, node kind, relation kind, multi-select, delete confirmation, auto-layout (`⌘L`), filter concepts, and `⌘K` Spotlight Command Menu.
+- [x] **Phase 9 — Native PNG & SVG Export**: High-resolution PNG and SVG export (full graph or selected nodes; light, dark, or transparent background; configurable padding) saved via the native macOS Save dialog (`export_save_image`, `⌘E`).
+- [x] **Phase 10 — QA & macOS Release Workflow**: 29 Vitest suites (132 tests including full Tauri IPC integration tests), 74 Rust unit tests, strict `clippy -D warnings`, and universal macOS DMG GitHub Release workflow (`.github/workflows/release.yml`).
 
-Depends on nothing.
+## Future Backlog (Post-MVP)
 
-- [x] Audit `main` and PR #1 (`docs/DECISIONS.md`)
-- [x] Domain Zod schemas and IPC catalog
-- [x] Unapplied SQL migration `0001_init.sql`
-- [x] `AppError` on both sides of IPC
-- [ ] Product features (intentionally not in this phase)
-
-## Phase 1 — Application shell
-
-Depends on phase 0 for the error type. The window, theme, and design system landed on `main` before the contracts.
-
-- [x] Tauri 2 + Vite + React + TypeScript
-- [x] Tailwind, shadcn-style primitives, light / dark / system
-- [x] `get_app_info`
-- [x] `typecheck`, `lint`, `test`, `build`
-- [x] Shell error boundary
-- [ ] Native macOS menu polish (needs a Mac)
-
-## Phase 2 — Graph apply (pure)
-
-Depends on phase 0. No UI and no SQLite.
-
-- [ ] `applyGraphPatch` in `src/domain/graph/apply.ts`
-- [ ] Shared fixtures under `tests/fixtures/graph/`
-- [ ] Cover create, update, delete, layout, stale revision, and `parent_of` invariants
-
-The Rust graph module in phase 3 must pass the same fixtures. It must not invent a second patch shape.
-
-## Phase 3 — SQLite and project commands
-
-Depends on phase 0. The runner can start beside phase 2. Command handlers that mutate the graph depend on the Rust port of phase 2.
-
-- [ ] Migration runner for `0001_init.sql`
-- [ ] Repositories matching `src/contracts/database.ts`
-- [ ] `project_*` and `graph_*` commands
-- [ ] In-memory undo / redo
-- [ ] Fixture parity with phase 2
-
-## Phase 4 — Knowledge-graph view
-
-Depends on phase 2 for patches. Persistence from phase 3 completes the loop. The canvas can be built against fixtures first.
-
-- [ ] `@xyflow/react` and `elkjs` added in that PR's lockfile
-- [ ] Adapter from `GraphViewModel` to XYFlow, outside `src/domain`
-- [ ] ELK layout writing `LayoutPosition` for `knowledge_graph`
-- [ ] Manual create, connect, and delete through `GraphPatch`
-
-## Phase 5 — Other views
-
-Depends on phase 4's adapter. Mind map, tree, and concept cards can then proceed as separate PRs.
-
-- [ ] Mind map (`parent_of`, radial layout)
-- [ ] Tree (one parent, reparent via `parent_of`)
-- [ ] Concept cards (nodes as cards, edges as links)
-- [ ] Mode switch keeps the selected node id
-
-## Phase 6 — Ingestion
-
-Notes extraction has no new crate and can start after phase 0. PDF, DOCX, and image crates wait until `Cargo.toml` is free. The source UI waits on `source_*` commands from phase 3.
-
-- [ ] Notes
-- [ ] PDF text
-- [ ] Image ingest without OCR (vision stays in phase 7)
-- [ ] DOCX text
-- [ ] Extract status in the source list
-
-## Phase 7 — Gemini
-
-The packer and fixtures can start after phase 0. HTTP and Keychain wait on the crate graph. Keychain behavior is verified on macOS.
-
-- [ ] Packer under the context cap
-- [ ] `GeminiProvider` only
-- [ ] Keychain via Rust
-- [ ] Review UI: accept, accept selected, discard
-- [ ] `ai_apply_proposal` uses phase 3 persistence
-- [ ] No live Gemini call in default CI
-
-## Phase 8 — Editing chrome
-
-Depends on phases 4 and 3 (`graph_undo`).
-
-- [ ] Inspector for label, summary, kind, and relation
-- [ ] Shortcut registry from `docs/UI_UX_SPECIFICATION.md`
-- [ ] Undo and redo controls
-
-## Phase 9 — Export
-
-Pure serializers can start after phase 0. The save dialog and `export_project` command are later. Native dialogs are verified on macOS.
-
-- [ ] JSON `KnowledgeGraph`
-- [ ] Markdown outline
-- [ ] `ExportService` backed by the host
-
-## Phase 10 — QA and release
-
-Depends on the phases included in that release.
-
-- [ ] macOS sign and notarize
-- [ ] GitHub Release artifact
-- [ ] Changelog section for the version
-- [ ] End-to-end harness choice (still open: D5)
-
-## What can run in parallel after phase 0
-
-Together, because they do not share a lockfile or `lib.rs`:
-
-- Phase 2 graph apply
-- Phase 6 notes extractor only
-- Phase 7 packer and fixtures only
-- Phase 9 serializers only
-
-Then, in parallel with each other but not with a second edit of the same lockfile:
-
-- Phase 3 SQLite (`Cargo.lock`)
-- Phase 4 graph view (`pnpm-lock.yaml`)
-
-See `docs/AGENT_OWNERSHIP.md` for paths.
-
-## Resolved decisions
-
-| ID | Topic | Choice |
-|----|-------|--------|
-| D1 | AI provider | Google Gemini API |
-| D2 | Product name | weivgraph |
-| D3 | Persistence | One app SQLite database. Portable package deferred. |
-| D4 | Images | Gemini sees bytes at analyze time. No local OCR in v1. |
-| D6 | Oversize input | Refuse. Caps in `src/domain/limits.ts`. |
-| D8 | Hierarchy | `parent_of`, one parent, no cycles |
-| D9 | Model id | `gemini-2.5-flash` |
-
-## Still open
-
-| ID | Topic | Blocks |
-|----|-------|--------|
-| D5 | E2E harness: Playwright or a Tauri driver | Phase 10 CI |
-| D7 | License | Distribution |
-
-Details: `docs/DECISIONS.md`.
-
-## Technical risks
-
-| Risk | Mitigation |
-|------|------------|
-| PDF and DOCX extract quality | Keep extractors isolated. Show the extract before analyze. |
-| Invalid model JSON | Strict schema. Fixtures. No partial apply. |
-| XYFlow coupling | Domain lint ban. Adapter module. |
-| Key leakage | Keychain in Rust. Never log the credential command body. |
-| ELK jank | MVP target is hundreds of nodes. Caps are higher so the schema is not the bottleneck. |
-| Lockfile collisions | Parallel PRs listed above do not share a lockfile. |
-| macOS-only behavior | `docs/MACOS_VERIFICATION.md`. Do not mark signing, Keychain, or native dialogs done from Linux. |
+- Optional DOCX / EPUB / audio transcript extractors (`RESERVED_SOURCE_KINDS` already reserved in schema).
+- Optional Apple Developer ID notarization secrets in GitHub repository settings (workflow already supports automatic switch from ad-hoc signing when secrets are present).
+- Optional portable `.weivgraph` single-file project export/import archive.

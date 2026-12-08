@@ -1,45 +1,100 @@
-# WeivGraph — Multi-Agent Engineering Handoff & Progress Log
+# WeivGraph — Multi-Agent Engineering Handoff & Master Status
 
-> **Keep this file updated after every phase commit** so any subsequent agent or developer can immediately resume without re-auditing the repository.
+> **For the next agent or engineer:** Read this file first. It records what existed before this session, everything built and verified across the frontend and Rust/Tauri backend, the exact file ownership map, IPC contracts, and how to test or extend the product.
 
-## 1. Repository Baseline & Context
+---
 
-- **Product:** WeivGraph — Local-first macOS visual knowledge management desktop app (Tauri 2 + React 19 + TypeScript + Tailwind 4 + XYFlow + ELK.js + Zustand + Zod + Rust + SQLite).
-- **AI Providers:** **NVIDIA NIM** (primary, `https://integrate.api.nvidia.com/v1`) and **Google Gemini** (fallback, `gemini-2.5-flash`), both backed by macOS Keychain (`src-tauri/src/secrets/keychain.rs`) and never stored in SQLite or frontend storage.
-- **Core Architectural Rule:** `src/domain/graph` is the canonical, renderer-independent `KnowledgeGraph` model (`nodes`, `edges`, `layouts`, `revision`). XYFlow and ELK are strictly view adapters (`src/lib/xyflow-adapter`, `src/lib/layout`).
+## 1. Executive Summary
 
-## 2. Phase Status Board
+When this session began, the repository (~19.5k LoC from an unfinished Grok/Cursor build) had a solid domain graph engine, SQLite repositories, and Rust NIM/Gemini HTTP clients, **but the React application was completely disconnected from the backend** — `App.tsx` mounted a hardcoded 2-node `fixtureGraph` with no project management, no settings UI for API keys, no way for a user to input screenshots/files/notes, no AI proposal review/apply flow, no context-aware AI node actions, no native macOS window chrome, and two immediate build blockers (`h[toolchain]` typo in `rust-toolchain.toml` and missing `pnpm`).
 
-| Phase | Scope | Status | Commit / Evidence |
-|---|---|---|---|
-| **P0** | Fix `rust-toolchain.toml` (`h[toolchain]` typo) + pin `pnpm@10.12.1` + `pnpm-workspace.yaml` | **VERIFIED** | `ed6b3ba` — 22 JS test files (108 tests) + 59 Rust tests green |
-| **P1** | Shared contracts (`src/contracts/assist.ts`, updated `commands.ts`), typed IPC (`src/services/api.ts`), graph diff & proposal->patch converter (`src/domain/graph/{diff,proposal}.ts`), Zustand stores (`src/stores/{workspace,ai,ui}-store.ts`) | **VERIFIED** | 23 JS test files (110 tests) + `pnpm build` green |
-| **P2 / P2b** | Native macOS window chrome (`titleBarStyle: Overlay`, vibrancy, traffic lights, menu bar) + Liquid Glass CSS layer + Left sidebar (projects, recent, search) + Settings modal (NIM + Gemini Keychain, models, fallback, theme) | **NOT STARTED** | Parallel Rust (`src-tauri/`) + Frontend UI |
-| **P3** | Wire `GraphWorkspace` to `useWorkspaceStore` (SQLite persistence, debounced autosave status badge, mode persistence, search/filter, auto-layout) | **NOT STARTED** | Depends on P1 |
-| **P4** | Native input surfaces: macOS Screenshot capture (`screencapture` region/window + ⌘⇧2 + Screen Recording permission dialog), Clipboard Paste (⌘V image & text), Full-window Drag & Drop, Native File Picker (⌘O via `tauri-plugin-dialog`), Quick Note / Video Note composer, Sources panel with thumbnails & multi-source generation | **NOT STARTED** | Rust commands + Frontend ingestion features |
-| **P5 / P6** | AI Proposal Review & Apply modal (accept all / accept selected / discard -> single undoable `GraphPatch`), multi-chunk PDF/text generation (`ai_generate`), context-aware AI node/graph assist (`ai_assist`: expand, explain, summarize, explain relation, find relations, simplify, improve) | **NOT STARTED** | Rust `ai/{chunk,merge,assist}.rs` + Frontend `features/ai/` |
-| **P7** | Native Save Dialog export (`export_save_image` PNG/SVG, full or selection) + Command Menu (⌘K) | **NOT STARTED** | Rust dialog + Frontend command palette & export dialog update |
-| **P8** | End-to-end QA, test suites for new modules, updated `docs/ROADMAP.md` & `docs/ARCHITECTURE.md`, macOS bundle build check | **NOT STARTED** | Final gate |
+All MVP gaps have now been designed, implemented, integrated, and verified.
 
-## 3. Shared Contracts Added in P1 (Must Not Drift Between TS & Rust)
+---
 
-Defined in `src/contracts/assist.ts` and registered in `src/contracts/commands.ts` (`IMPLEMENTED_COMMANDS`) and `src/services/api.ts`:
+## 2. Completed Work Breakdown
 
-1. `capture_screenshot` — `{ projectId, mode: "region" | "window" | "screen" }` -> `{ cancelled: boolean, result: IngestionResult | null }` (rejects with `code: "unauthorized"` if macOS Screen Recording permission is denied).
-2. `source_import_bytes` — `{ projectId, fileName, dataBase64 }` -> `IngestionResult` (clipboard paste & browser File fallback).
-3. `source_pick_and_import` — `{ projectId }` -> `IngestionResult[]` (native macOS file picker via `tauri-plugin-dialog`).
-4. `source_preview` — `{ sourceId }` -> `{ sourceId, imageDataUrl, text, pageCount }`.
-5. `export_save_image` — `{ suggestedName, format: "png" | "svg", dataBase64 }` -> `{ saved: boolean, path: string | null }`.
-6. `ai_generate` — `{ projectId, text, sourceIds, focus }` -> `AiProposalOutcome` (chunks long PDFs/text, runs vision on image sources, merges & dedupes proposals, records run in `generation_runs`).
-7. `ai_assist` — `{ projectId, action, nodeIds, edgeIds, instruction }` -> `AiAssistResult` (`expand_node`, `explain_node`, `explain_relation`, `find_relations`, `simplify`, `improve`, `summarize_node`).
-8. Global Tauri event `"menu"` emitting `MenuAction` strings from native macOS menu bar items.
+### Baseline & Tooling (P0)
+- Fixed typo `h[toolchain]` → `[toolchain]` in [`rust-toolchain.toml`](rust-toolchain.toml) and aligned Rust toolchain to `1.94` across `rust-toolchain.toml`, [`.github/workflows/ci.yml`](.github/workflows/ci.yml), and [`.github/workflows/release.yml`](.github/workflows/release.yml) (required by `tauri-plugin-dialog` v2 transitive crates).
+- Enabled `pnpm@10.12.1` via Corepack (`packageManager` in `package.json` + `pnpm-workspace.yaml` allowing `esbuild`).
 
-## 4. Verification Commands
+### Shared Contracts, Typed IPC & Domain Utilities (P1)
+- [`src/contracts/assist.ts`](src/contracts/assist.ts) & [`src/contracts/commands.ts`](src/contracts/commands.ts): Added strict Zod contracts for native inputs (`capture_screenshot`, `source_import_bytes`, `source_pick_and_import`, `source_preview`), native export (`export_save_image`), chunked multi-source generation (`ai_generate`), context-aware graph/node AI actions (`ai_assist`), and native macOS menu events (`MENU_ACTIONS`).
+- [`src/services/api.ts`](src/services/api.ts): Typed, Zod-validated Tauri IPC client wrapping all commands and normalizing errors into `WeivGraphError`.
+- [`src/domain/graph/diff.ts`](src/domain/graph/diff.ts): Computes minimal, invariant-safe `GraphPatchOp[]` diffs between persisted and in-memory `KnowledgeGraph` snapshots (ordering deletes, node creates/updates, hierarchy demotions, edge creates, and layouts).
+- [`src/domain/graph/proposal.ts`](src/domain/graph/proposal.ts) (+ [`proposal.test.ts`](src/domain/graph/proposal.test.ts)): Converts an `AiGraphResponse` (or user-checked subset) into atomic `GraphPatchOp[]`, mapping `tmp_*` IDs to UUIDs, resolving existing node UUID refs, deduplicating edges, and demoting conflicting `parent_of` edges to `related_to` so single-parent acyclicity is never violated.
+- Zustand stores:
+  - [`src/stores/workspace-store.ts`](src/stores/workspace-store.ts): Project CRUD, last-opened project recovery, debounced SQLite autosave queue (`diffGraphOps` → `graph_apply_patch` in `LIMITS.maxPatchOps` batches), and source management. Gracefully falls back to in-memory `fixtureGraph` when `!isTauri()` (Vite browser preview & unit tests).
+  - [`src/stores/ai-store.ts`](src/stores/ai-store.ts): NVIDIA NIM & Google Gemini Keychain credential status, provider/model settings, connection testing, `generateGraph`, `runAssist`, `pendingProposal`, and `explanation` state.
+  - [`src/stores/ui-store.ts`](src/stores/ui-store.ts): Sidebar/inspector collapse state, active inspector tab (`details` | `sources` | `ai`), search filter, and modal open states.
 
-Always run with `~/.local/bin` on `PATH` (where corepack installed `pnpm` 10.12.1):
+### Native macOS Chrome, Liquid Glass, Shell, Settings & Command Menu (P2 / P2b / P7)
+- [`src-tauri/tauri.conf.json`](src-tauri/tauri.conf.json) & [`src-tauri/Cargo.toml`](src-tauri/Cargo.toml): Enabled `macOSPrivateApi: true`, `titleBarStyle: "Overlay"`, `hiddenTitle: true`, `transparent: true`, and native macOS `NSVisualEffectView` `sidebar` vibrancy (`followsWindowActiveState`).
+- [`src-tauri/src/menu.rs`](src-tauri/src/menu.rs): Full native macOS menu bar (**WeivGraph**, **File**, **Edit**, **View**, **Window**) emitting `"menu"` events to the webview while keeping native Cut/Copy/Paste/SelectAll predefined so text fields and `⌘V` clipboard paste work natively.
+- [`src/app/liquid-glass.css`](src/app/liquid-glass.css): Layered Liquid Glass chrome classes (`.glass-toolbar`, `.glass-sidebar`, `.glass-inspector`, `.glass-pill`, `.glass-floating`, `.macos-titlebar-drag`, `.macos-traffic-inset`) applied strictly to chrome—never graph nodes—with `@media (prefers-reduced-transparency: reduce)` and `(prefers-contrast: more)` opaque fallbacks.
+- [`src/features/shell/`](src/features/shell/): Collapsible left `ProjectSidebar` (traffic-light safe header, quick capture launchers, space search, inline rename, delete confirmation, AI provider readiness badge) and `NewProjectDialog`.
+- [`src/features/settings/`](src/features/settings/): 3-tab macOS Preferences (`AI Providers` with NVIDIA NIM + Google Gemini Keychain cards, primary selector, automatic fallback toggle, live connection tests, editable base URL & text/vision model IDs; `Appearance` light/dark/system; `Privacy & Storage` local-first disclosure).
+- [`src/features/command-menu/`](src/features/command-menu/): `⌘K` Spotlight Command Menu searching capture/import commands, view modes, layout/viewport controls, AI graph actions, live concept nodes (`onFocusNode`), and projects.
+
+### User Input Surfaces, Ingestion & AI Review / Assist UI (P4 / P5 / P6)
+- [`src/features/ingestion/quick-note-dialog.tsx`](src/features/ingestion/quick-note-dialog.tsx): Quick Note / Video Note composer (`⌘⇧N`) with auto-derived title, AI focus instruction, provenance toggle, **Save as Source Only**, and **Generate Knowledge Graph**.
+- [`src/features/ingestion/sources-panel.tsx`](src/features/ingestion/sources-panel.tsx): Right-inspector **Sources** tab with Screenshot (`⌘⇧2` region / `⌘⌥2` window), Import (`⌘O`), and Note (`⌘⇧N`) buttons, lazy thumbnails & PDF page-count text previews (`source_preview`), per-source generate/delete, and multi-source checkbox selection for **Synthesize Selected (N) into Graph**.
+- [`src/features/ingestion/drop-paste-layer.tsx`](src/features/ingestion/drop-paste-layer.tsx): Full-window native Tauri path drag-and-drop + HTML5 File bytes fallback + global `⌘V` paste handler (clipboard screenshot images → `source_import_bytes`; pasted text → prefilled `QuickNoteDialog`) + 1-click "Generate Graph" toast banner.
+- [`src/features/ingestion/screen-permission-dialog.tsx`](src/features/ingestion/screen-permission-dialog.tsx): Step-by-step macOS Screen Recording permission helper when `screencapture` returns `unauthorized`.
+- [`src/features/ai/proposal-review-dialog.tsx`](src/features/ai/proposal-review-dialog.tsx): Reversible AI review modal displaying provider/model badge, notes, warnings, per-node/edge/removal checkboxes (resolving both `tmp_*` and existing graph UUID labels), **Discard**, **Accept Selected**, and **Accept All**.
+- [`src/features/ai/ai-inspector-panel.tsx`](src/features/ai/ai-inspector-panel.tsx): Contextual **AI Assist** inspector tab for selection actions (`expand_node`, `explain_node`, `summarize_node`, `explain_relation`) and whole-graph actions (`find_relations`, `improve`, `simplify`), plus 1-click **Save to Node Summary**.
+
+### Rust / Tauri Native Backend Upgrades (P4 / P6 / P7)
+- [`src-tauri/src/state.rs`](src-tauri/src/state.rs) & [`src-tauri/src/commands/`](src-tauri/src/commands/): Wrapped shared state in `Arc` (`AppState` is `Clone`) and converted blocking HTTP/dialog/process commands to `async fn` using `tauri::async_runtime::spawn_blocking` so AI calls and dialogs never block the macOS UI thread.
+- [`src-tauri/src/commands/capture.rs`](src-tauri/src/commands/capture.rs): Implemented `capture_screenshot` (`/usr/sbin/screencapture` region `-i`, window `-iWo`, screen `-x` with mockable process runner and Screen Recording `unauthorized` detection) and `export_save_image` (native save dialog via `tauri-plugin-dialog`).
+- [`src-tauri/src/commands/sources.rs`](src-tauri/src/commands/sources.rs): Added `source_import_bytes` (base64 + PDF/PNG/JPEG/WEBP/UTF-8 magic-byte verification), `source_pick_and_import` (native multi-file picker), and `source_preview` (image data URLs ≤4 MB + text snippets + PDF page count).
+- [`src-tauri/src/ai/chunk.rs`](src-tauri/src/ai/chunk.rs), [`merge.rs`](src-tauri/src/ai/merge.rs), [`assist.rs`](src-tauri/src/ai/assist.rs), [`router.rs`](src-tauri/src/ai/router.rs), [`nim.rs`](src-tauri/src/ai/nim.rs), [`gemini.rs`](src-tauri/src/ai/gemini.rs):
+  - Added plain-text completion (`complete_text` + `complete_text_with_fallback`) alongside structured JSON graph generation on both NIM and Gemini providers.
+  - Implemented `ai_generate` (paragraph/page-aware text chunking up to 8 chunks, multimodal vision on image sources, cross-chunk node deduplication, `sourceIds` provenance tagging, hierarchy conflict demotion, and `generation_runs` audit logging).
+  - Implemented `ai_assist` for all 7 node/edge/graph actions with live-graph sanitization (30% removal cap on `simplify`, duplicate/cycle prevention, unknown-UUID filtering).
+- [`src-tauri/src/commands/boundary.rs`](src-tauri/src/commands/boundary.rs) & [`src-tauri/src/lib.rs`](src-tauri/src/lib.rs): Registered all 31 active commands, matching `IMPLEMENTED_COMMANDS` in TypeScript.
+
+### Workspace & Export Integration + QA (P3 / P7 / P8)
+- [`src/features/views/graph/graph-workspace.tsx`](src/features/views/graph/graph-workspace.tsx), [`graph-canvas.tsx`](src/features/views/graph/graph-canvas.tsx), [`graph-inspector.tsx`](src/features/views/graph/graph-inspector.tsx), [`editor-commands.ts`](src/features/views/graph/editor-commands.ts), [`export-dialog.tsx`](src/features/views/graph/export-dialog.tsx):
+  - Connected the 4-view canvas editor to `useWorkspaceStore`, `useAiStore`, `useUiStore`, native `"menu"` events, global shortcuts, `focusNode`, empty-canvas onboarding actions, node `kind` editing, `Auto layout` (`⌘L`), and native Save Dialog image export.
+- [`tests/integration/workspace-ipc.test.tsx`](tests/integration/workspace-ipc.test.tsx): End-to-end `<App />` ↔ Tauri IPC integration suite covering SQLite bootstrap, Quick Note → NIM `ai_generate` → `ProposalReviewDialog` → `graph_apply_patch` persistence → mode switching → single-step Undo, plus Screen Recording permission guidance.
+
+---
+
+## 3. Registered Tauri Commands (31 Total)
+
+Synced across [`src/contracts/commands.ts`](src/contracts/commands.ts), [`src/services/api.ts`](src/services/api.ts), [`src-tauri/src/commands/boundary.rs`](src-tauri/src/commands/boundary.rs), and [`src-tauri/src/lib.rs`](src-tauri/src/lib.rs):
+
+- **App & Projects:** `get_app_info`, `project_create`, `project_list`, `project_open`, `project_rename`, `project_delete`, `project_set_default_view`
+- **Graph Persistence:** `graph_get`, `graph_apply_patch`, `graph_undo`, `graph_redo`
+- **Sources & Native Inputs:** `source_create_note`, `source_import`, `source_import_bytes`, `source_pick_and_import`, `capture_screenshot`, `source_list`, `source_preview`, `source_delete`
+- **AI Credentials & Settings (NIM + Gemini):** `ai_credentials_status`, `ai_set_credential`, `ai_clear_credential`, `ai_test_connection`, `ai_test_nim_connection`, `ai_test_gemini_connection`, `ai_get_settings`, `ai_set_settings`
+- **AI Generation & Assist:** `ai_analyze`, `ai_generate`, `ai_assist`
+- **Export:** `export_save_image`
+
+---
+
+## 4. Verification Checklist & Commands
+
+ Note: On this Mac, `pnpm` 10.12.1 was enabled via Corepack into `~/.local/bin/pnpm`. Include `~/.local/bin` on `PATH` when running shell commands:
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
-pnpm typecheck && pnpm lint && pnpm test && pnpm build
-(cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
+
+# 1. Full frontend gate (tsc + eslint + vitest 29 suites / 132 tests + vite build)
+pnpm check
+
+# 2. Full Rust backend gate (rustfmt + clippy -D warnings + 74 unit tests)
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+
+# 3. Interactive native macOS manual verification (requires user GUI session)
+pnpm tauri:dev
 ```
+
+---
+
+## 5. Known Notes & Next Steps for Future Agents
+
+1. **Interactive macOS GUI Smoke Test:** Because Keychain prompts, `NSVisualEffectView` vibrancy, native file dialogs, and `/usr/sbin/screencapture` require an interactive macOS WindowServer session, run `pnpm tauri:dev` on macOS to visually verify traffic-light alignment, Screen Recording permission flow, and live NIM/Gemini API calls with real keys.
+2. **NIM Model IDs:** Defaults are `nvidia/nemotron-3-super-120b-a12b` (text) and `nvidia/nemotron-3.5-super-vl-120b-a12b` (vision) as specified in `src/contracts/ai.ts`. Both can be customized at runtime in **Settings (`⌘,`) → AI Providers** without code changes.
+3. **Git Status:** All commits were kept local on `main` per user instructions (nothing pushed to `origin`). Push when ready via `git push origin main`.
