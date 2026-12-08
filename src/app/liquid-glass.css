@@ -1,0 +1,152 @@
+/*
+  WeivGraph — Native macOS Vibrancy & Liquid Glass Chrome Layer (Tahoe / Sequoia)
+  -------------------------------------------------------------------------------
+  PRODUCT RULE:
+  Liquid Glass is reserved EXCLUSIVELY for outer application chrome:
+  - Unified toolbars (.glass-toolbar)
+  - Workspace sidebars & inspectors (.glass-sidebar, .glass-inspector)
+  - Floating control islands, status pills, and command palette (.glass-pill, .glass-floating)
+
+  NEVER apply translucent blur to graph nodes, edges, or long-form reading surfaces.
+  Canvas content must remain high-contrast and crisp at every zoom level.
+*/
+
+:root {
+  --glass-specular-top: inset 0 1px 0 rgb(255 255 255 / 0.45);
+  --glass-specular-subtle: inset 0 1px 0 rgb(255 255 255 / 0.32);
+  --glass-refraction-border: color-mix(in srgb, var(--border-strong) 56%, rgb(255 255 255 / 0.48));
+  --glass-panel-border: color-mix(in srgb, var(--border) 78%, rgb(255 255 255 / 0.35));
+  --glass-toolbar-shadow:
+    0 8px 24px -6px rgb(20 20 18 / 0.1),
+    0 1px 2px rgb(20 20 18 / 0.06);
+  --glass-floating-shadow:
+    0 18px 44px -10px rgb(20 20 18 / 0.16),
+    0 2px 6px rgb(20 20 18 / 0.07);
+  --glass-pill-hover-sheen: color-mix(in srgb, var(--surface) 86%, rgb(255 255 255 / 0.5));
+}
+
+.dark {
+  --glass-specular-top: inset 0 1px 0 rgb(255 255 255 / 0.12);
+  --glass-specular-subtle: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --glass-refraction-border: color-mix(in srgb, var(--border-strong) 72%, rgb(255 255 255 / 0.14));
+  --glass-panel-border: color-mix(in srgb, var(--border) 82%, rgb(255 255 255 / 0.08));
+  --glass-toolbar-shadow:
+    0 10px 28px -6px rgb(0 0 0 / 0.48),
+    0 1px 3px rgb(0 0 0 / 0.35);
+  --glass-floating-shadow:
+    0 22px 52px -10px rgb(0 0 0 / 0.62),
+    0 2px 8px rgb(0 0 0 / 0.42);
+  --glass-pill-hover-sheen: color-mix(in srgb, var(--surface-elevated) 88%, rgb(255 255 255 / 0.08));
+}
+
+/*
+  Outer Tauri window transparency so macOS NSVisualEffectView vibrancy shows
+  through sidebars and chrome while canvas containers retain their crisp fill.
+*/
+html.macos-window-transparent,
+html.macos-window-transparent body,
+.macos-window-transparent {
+  background-color: transparent;
+}
+
+/* Native macOS window drag regions & traffic-light clearance */
+.macos-titlebar-drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.macos-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.macos-traffic-inset {
+  padding-left: 78px;
+}
+
+/* Unified floating toolbar bar / pill */
+.glass-toolbar {
+  background-color: color-mix(in srgb, var(--surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--glass-refraction-border);
+  box-shadow: var(--glass-specular-top), var(--glass-toolbar-shadow);
+}
+
+/* Translucent side panels layered above desktop vibrancy */
+.glass-sidebar,
+.glass-inspector {
+  background-color: color-mix(in srgb, var(--sidebar) 76%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  backdrop-filter: blur(28px) saturate(165%);
+  border-color: var(--glass-panel-border);
+  box-shadow: var(--glass-specular-subtle);
+}
+
+/* Floating control islands: zoom/fit pods, status pills */
+.glass-pill {
+  background-color: color-mix(in srgb, var(--surface) 76%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  backdrop-filter: blur(20px) saturate(175%);
+  border: 1px solid var(--glass-refraction-border);
+  box-shadow: var(--glass-specular-top), var(--shadow-sm);
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+button.glass-pill:hover,
+a.glass-pill:hover,
+.glass-pill[role="button"]:hover {
+  background-color: var(--glass-pill-hover-sheen);
+}
+
+/* Elevated floating overlays: Spotlight command palette, HUD popovers */
+.glass-floating {
+  background-color: color-mix(in srgb, var(--surface-elevated) 80%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid var(--glass-refraction-border);
+  box-shadow: var(--glass-specular-top), var(--glass-floating-shadow);
+}
+
+/*
+  Accessibility fallbacks:
+  Respect macOS System Settings -> Accessibility -> Display ->
+  "Reduce transparency" and "Increase contrast".
+*/
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html.macos-window-transparent,
+  html.macos-window-transparent body,
+  .macos-window-transparent {
+    background-color: var(--background);
+  }
+
+  .glass-toolbar,
+  .glass-pill,
+  .glass-floating {
+    background-color: var(--surface-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-md);
+  }
+
+  button.glass-pill:hover,
+  a.glass-pill:hover,
+  .glass-pill[role="button"]:hover {
+    background-color: var(--muted);
+  }
+
+  .glass-sidebar,
+  .glass-inspector {
+    background-color: var(--sidebar);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--border-strong);
+    box-shadow: none;
+  }
+}

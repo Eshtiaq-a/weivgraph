@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { api, errorMessage, isTauri } from "@/services/api";
 import { downloadImageFile } from "./download-image";
 import {
   graphImageExportService,
@@ -37,7 +38,7 @@ export function GraphExportDialog({
   onOpenChange,
   capture,
   service = graphImageExportService,
-  save = downloadImageFile,
+  save,
 }: GraphExportDialogProps) {
   const [format, setFormat] = useState<ImageExportFormat>("svg");
   const [scope, setScope] = useState<ImageExportScope>("full");
@@ -80,10 +81,21 @@ export function GraphExportDialog({
         setError("Export did not produce a file.");
         return;
       }
-      save(file);
-      setSaved(`Downloaded ${file.filename} (${file.width}×${file.height}).`);
+      if (!save && isTauri()) {
+        const res = await api.saveImage(file.filename, format, bytesToBase64(file.bytes));
+        if (!res.saved) {
+          setSaved("Export cancelled.");
+          return;
+        }
+        setSaved(
+          `Saved ${res.path ?? file.filename} (${file.width}×${file.height}).`,
+        );
+      } else {
+        (save ?? downloadImageFile)(file);
+        setSaved(`Downloaded ${file.filename} (${file.width}×${file.height}).`);
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Export failed.");
+      setError(errorMessage(caught));
     } finally {
       setBusy(false);
     }
@@ -201,4 +213,13 @@ function Choice<T extends string>({
       </RadioGroup>
     </fieldset>
   );
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
 }

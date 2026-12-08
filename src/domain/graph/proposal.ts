@@ -177,20 +177,25 @@ export function proposalToPatchOps(
       continue;
     }
 
-    let relation = pEdge.relation;
-    if (relation === HIERARCHY_RELATION) {
+    const relation = pEdge.relation;
+    if (edgeIdentities.has(`${sourceNodeId}\0${targetNodeId}\0${relation}`)) {
+      continue;
+    }
+
+    let finalRelation = relation;
+    if (finalRelation === HIERARCHY_RELATION) {
       if (parentOfTarget.has(targetNodeId) || wouldCreateHierarchyCycle(sourceNodeId, targetNodeId)) {
-        relation = "related_to";
+        finalRelation = "related_to";
         warnings.push("Demoted a conflicting hierarchy edge to 'related_to' to keep a clean tree.");
       }
     }
 
-    const identity = `${sourceNodeId}\0${targetNodeId}\0${relation}`;
+    const identity = `${sourceNodeId}\0${targetNodeId}\0${finalRelation}`;
     if (edgeIdentities.has(identity)) {
       continue;
     }
     edgeIdentities.add(identity);
-    if (relation === HIERARCHY_RELATION) {
+    if (finalRelation === HIERARCHY_RELATION) {
       parentOfTarget.set(targetNodeId, sourceNodeId);
       const kids = childrenByParent.get(sourceNodeId) ?? new Set<string>();
       kids.add(targetNodeId);
@@ -204,7 +209,7 @@ export function proposalToPatchOps(
       projectId: graph.projectId,
       sourceNodeId,
       targetNodeId,
-      relation,
+      relation: finalRelation,
       label: pEdge.label ?? null,
       weight: pEdge.weight ?? null,
       props: pEdge.props ?? {},

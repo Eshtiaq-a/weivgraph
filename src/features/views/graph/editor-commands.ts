@@ -1,6 +1,12 @@
 import type { EditorSelection } from "@/contracts";
 import { WeivGraphError } from "@/contracts/errors";
-import { LIMITS, type KnowledgeGraph, type RelationKind, type ViewMode } from "@/domain";
+import {
+  LIMITS,
+  type KnowledgeGraph,
+  type NodeKind,
+  type RelationKind,
+  type ViewMode,
+} from "@/domain";
 import {
   HIERARCHY_RELATION,
   type ConceptNode,
@@ -56,6 +62,86 @@ export function describeNode(
     return history;
   }
   return updateNode(history, nodeId, { summary });
+}
+
+export function changeNodeKind(
+  history: GraphHistory,
+  nodeId: string,
+  kind: NodeKind,
+): GraphHistory {
+  const node = findNode(history.graph, nodeId);
+  if (node.kind === kind) {
+    return history;
+  }
+  return updateNode(history, nodeId, { kind });
+}
+
+export function createStandaloneNode(
+  history: GraphHistory,
+  input: {
+    id: string;
+    now: string;
+    mode: ViewMode;
+    position?: EditorPoint;
+    label?: string;
+    kind?: NodeKind;
+  },
+): GraphHistory {
+  const requested = input.label?.trim() ?? "";
+  const label =
+    requested.length > 0
+      ? requiredText(requested, "Name is required", LIMITS.nodeLabelMax)
+      : "New concept";
+  const node: ConceptNode = {
+    id: input.id,
+    projectId: history.graph.projectId,
+    label,
+    summary: null,
+    kind: input.kind ?? "concept",
+    props: {},
+    sourceIds: [],
+    origin: "user",
+    createdAt: input.now,
+    updatedAt: input.now,
+  };
+  const ops: GraphPatchOp[] = [{ op: "create_node", node }];
+  if (input.position) {
+    ops.push({
+      op: "set_layout",
+      layout: {
+        nodeId: input.id,
+        viewMode: input.mode,
+        x: input.position.x,
+        y: input.position.y,
+        width: null,
+        height: null,
+      },
+    });
+  }
+  return commit(history, {
+    projectId: history.graph.projectId,
+    baseRevision: history.graph.revision,
+    ops,
+  });
+}
+
+/** Clear manual positions for `mode` so ELK recomputes a fresh layout in one undoable step. */
+export function resetModeLayouts(history: GraphHistory, mode: ViewMode): GraphHistory {
+  const ops: GraphPatchOp[] = history.graph.layouts
+    .filter((layout) => layout.viewMode === mode)
+    .map((layout) => ({
+      op: "delete_layout" as const,
+      nodeId: layout.nodeId,
+      viewMode: mode,
+    }));
+  if (ops.length === 0) {
+    return history;
+  }
+  return commit(history, {
+    projectId: history.graph.projectId,
+    baseRevision: history.graph.revision,
+    ops,
+  });
 }
 
 export function labelEdge(

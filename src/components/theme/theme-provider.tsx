@@ -15,6 +15,9 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   }, [hydrate]);
 
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") {
+      return;
+    }
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => syncSystem();
     media.addEventListener("change", onChange);

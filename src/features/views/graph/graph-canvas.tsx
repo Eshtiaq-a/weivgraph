@@ -62,6 +62,7 @@ export type GraphCanvasHandle = {
   zoomIn: () => void;
   zoomOut: () => void;
   fit: () => void;
+  focusNode: (nodeId: string) => void;
   pan: (direction: PanDirection) => void;
   positionOf: (nodeId: string) => Point | null;
   /** Nodes and edges currently drawn, including dragged positions. */
@@ -76,6 +77,12 @@ type GraphCanvasProps = {
   onSelection: (selection: EditorSelection) => void;
   onMoveNodes: (moves: NodeMove[]) => void;
   onConnectNodes: (sourceNodeId: string, targetNodeId: string) => void;
+  emptyActions?: {
+    onQuickNote?: () => void;
+    onCaptureRegion?: () => void;
+    onImportFiles?: () => void;
+    onCreateConcept?: () => void;
+  };
 };
 
 export function GraphCanvas(props: GraphCanvasProps) {
@@ -94,6 +101,7 @@ function GraphCanvasInner({
   onSelection,
   onMoveNodes,
   onConnectNodes,
+  emptyActions,
 }: GraphCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<GraphFlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<GraphFlowEdge>([]);
@@ -235,6 +243,14 @@ function GraphCanvasInner({
       fit() {
         void fitView(FIT_VIEW);
       },
+      focusNode(nodeId) {
+        void fitView({
+          nodes: [{ id: nodeId }],
+          padding: 0.5,
+          maxZoom: 1.15,
+          duration: 200,
+        });
+      },
       pan(direction) {
         void setViewport(panViewport(getViewport(), direction), { duration: 0 });
       },
@@ -373,6 +389,57 @@ function GraphCanvasInner({
         <Background />
         <Controls showInteractive={false} />
       </ReactFlow>
+      {graph.nodes.length === 0 && emptyActions ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+          <div className="glass-floating bg-surface/90 border-border pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border p-6 text-center shadow-lg">
+            <h3 className="text-foreground text-base font-semibold">
+              Start building visual knowledge
+            </h3>
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              Capture a lecture slide or screenshot, paste notes from a video, drop a PDF or
+              image anywhere on the window, or create a concept manually.
+            </p>
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+              {emptyActions.onCaptureRegion ? (
+                <button
+                  type="button"
+                  onClick={emptyActions.onCaptureRegion}
+                  className="bg-primary text-primary-foreground rounded-lg px-3 py-1.5 text-xs font-medium shadow-sm hover:opacity-95"
+                >
+                  Capture Screenshot ⌘⇧2
+                </button>
+              ) : null}
+              {emptyActions.onQuickNote ? (
+                <button
+                  type="button"
+                  onClick={emptyActions.onQuickNote}
+                  className="bg-secondary text-secondary-foreground hover:bg-muted rounded-lg px-3 py-1.5 text-xs font-medium"
+                >
+                  Quick Note ⌘⇧N
+                </button>
+              ) : null}
+              {emptyActions.onImportFiles ? (
+                <button
+                  type="button"
+                  onClick={emptyActions.onImportFiles}
+                  className="bg-secondary text-secondary-foreground hover:bg-muted rounded-lg px-3 py-1.5 text-xs font-medium"
+                >
+                  Import File… ⌘O
+                </button>
+              ) : null}
+              {emptyActions.onCreateConcept ? (
+                <button
+                  type="button"
+                  onClick={emptyActions.onCreateConcept}
+                  className="border-border text-foreground hover:bg-muted rounded-lg border px-3 py-1.5 text-xs font-medium"
+                >
+                  + Blank Concept
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
       {layoutFailed ? (
         <p
           className="text-meta bg-surface/90 border-border absolute bottom-3 left-14 rounded-md border px-2 py-1"
