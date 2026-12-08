@@ -8,6 +8,8 @@ export {
   RELATION_KINDS,
   VIEW_MODES,
   conceptNodeSchema,
+  diffGraphOps,
+  diffGraphPatches,
   graphPatchOpSchema,
   graphPatchSchema,
   knowledgeGraphSchema,
@@ -15,6 +17,7 @@ export {
   nodeKindSchema,
   originSchema,
   parseKnowledgeGraph,
+  proposalToPatchOps,
   propsRecordSchema,
   propsSchema,
   relationEdgeSchema,
@@ -22,6 +25,8 @@ export {
   viewModeSchema,
 } from "./graph";
 export type {
+  BuildProposalOptions,
+  BuiltProposalOps,
   ConceptNode,
   GraphPatch,
   GraphPatchOp,
@@ -29,6 +34,7 @@ export type {
   LayoutPosition,
   NodeKind,
   Origin,
+  ProposalSelection,
   RelationEdge,
   RelationKind,
   ViewMode,

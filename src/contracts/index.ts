@@ -99,3 +99,37 @@ export type {
   ViewAdapter,
   ViewModeSwitch,
 } from "./ui";
+
+export {
+  ASSIST_ACTIONS,
+  CAPTURE_MODES,
+  IMPORTABLE_EXTENSIONS,
+  MENU_ACTIONS,
+  TEXT_ASSIST_ACTIONS,
+  aiAssistRequestSchema,
+  aiAssistResultSchema,
+  aiGenerateRequestSchema,
+  aiProposalOutcomeSchema,
+  assistActionSchema,
+  captureModeSchema,
+  captureScreenshotRequestSchema,
+  captureScreenshotResultSchema,
+  exportSaveImageRequestSchema,
+  exportSaveImageResultSchema,
+  menuActionSchema,
+  sourceImportBytesRequestSchema,
+  sourcePickAndImportRequestSchema,
+  sourcePreviewRequestSchema,
+  sourcePreviewResultSchema,
+} from "./assist";
+export type {
+  AiAssistRequest,
+  AiAssistResult,
+  AiGenerateRequest,
+  AiProposalOutcome,
+  AssistAction,
+  CaptureMode,
+  CaptureScreenshotResult,
+  MenuAction,
+  SourcePreview,
+} from "./assist";

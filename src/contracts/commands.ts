@@ -14,10 +14,22 @@ import {
   analyzeRequestSchema,
   analyzeResultSchema,
   aiProviderSchema,
-  DEFAULT_GEMINI_MODEL,
-  DEFAULT_NIM_TEXT_MODEL,
 } from "@/contracts/ai";
 import type { AnalyzeResult } from "@/contracts/ai";
+import {
+  aiAssistRequestSchema,
+  aiAssistResultSchema,
+  aiGenerateRequestSchema,
+  aiProposalOutcomeSchema,
+  captureScreenshotRequestSchema,
+  captureScreenshotResultSchema,
+  exportSaveImageRequestSchema,
+  exportSaveImageResultSchema,
+  sourceImportBytesRequestSchema,
+  sourcePickAndImportRequestSchema,
+  sourcePreviewRequestSchema,
+  sourcePreviewResultSchema,
+} from "@/contracts/assist";
 import { exportRequestSchema, exportResultSchema } from "@/contracts/export";
 import type { ExportRequest, ExportResult } from "@/contracts/export";
 import { ingestionResultSchema } from "@/contracts/ingestion";
@@ -45,7 +57,11 @@ export const TAURI_COMMANDS = {
   graphRedo: "graph_redo",
   sourceCreateNote: "source_create_note",
   sourceImport: "source_import",
+  sourceImportBytes: "source_import_bytes",
+  sourcePickAndImport: "source_pick_and_import",
+  captureScreenshot: "capture_screenshot",
   sourceList: "source_list",
+  sourcePreview: "source_preview",
   sourceDelete: "source_delete",
   aiCredentialsStatus: "ai_credentials_status",
   aiSetCredential: "ai_set_credential",
@@ -56,8 +72,11 @@ export const TAURI_COMMANDS = {
   aiGetSettings: "ai_get_settings",
   aiSetSettings: "ai_set_settings",
   aiAnalyze: "ai_analyze",
+  aiGenerate: "ai_generate",
+  aiAssist: "ai_assist",
   aiApplyProposal: "ai_apply_proposal",
   aiDiscardProposal: "ai_discard_proposal",
+  exportSaveImage: "export_save_image",
   exportProject: "export_project",
 } as const;
 
@@ -78,7 +97,11 @@ export const IMPLEMENTED_COMMANDS = [
   "graph_redo",
   "source_create_note",
   "source_import",
+  "source_import_bytes",
+  "source_pick_and_import",
+  "capture_screenshot",
   "source_list",
+  "source_preview",
   "source_delete",
   "ai_credentials_status",
   "ai_set_credential",
@@ -89,6 +112,9 @@ export const IMPLEMENTED_COMMANDS = [
   "ai_get_settings",
   "ai_set_settings",
   "ai_analyze",
+  "ai_generate",
+  "ai_assist",
+  "export_save_image",
 ] as const satisfies readonly TauriCommandName[];
 
 export const projectIdRequestSchema = z.object({ projectId: z.string().uuid() }).strict();
@@ -184,7 +210,7 @@ export const connectionTestResultSchema = z
   .object({
     ok: z.literal(true),
     provider: aiProviderSchema,
-    model: z.union([z.literal(DEFAULT_NIM_TEXT_MODEL), z.literal(DEFAULT_GEMINI_MODEL)]),
+    model: z.string().min(1).max(200),
   })
   .strict();
 
@@ -285,7 +311,23 @@ export interface CommandMap {
     request: z.infer<typeof sourceImportRequestSchema>;
     response: IngestionResult[];
   };
+  source_import_bytes: {
+    request: z.infer<typeof sourceImportBytesRequestSchema>;
+    response: IngestionResult;
+  };
+  source_pick_and_import: {
+    request: z.infer<typeof sourcePickAndImportRequestSchema>;
+    response: IngestionResult[];
+  };
+  capture_screenshot: {
+    request: z.infer<typeof captureScreenshotRequestSchema>;
+    response: z.infer<typeof captureScreenshotResultSchema>;
+  };
   source_list: { request: z.infer<typeof projectIdRequestSchema>; response: Source[] };
+  source_preview: {
+    request: z.infer<typeof sourcePreviewRequestSchema>;
+    response: z.infer<typeof sourcePreviewResultSchema>;
+  };
   source_delete: {
     request: z.infer<typeof sourceIdRequestSchema>;
     response: z.infer<typeof deletedResultSchema>;
@@ -326,6 +368,14 @@ export interface CommandMap {
     request: z.infer<typeof analyzeCommandRequestSchema>;
     response: AnalyzeResult;
   };
+  ai_generate: {
+    request: z.infer<typeof aiGenerateRequestSchema>;
+    response: z.infer<typeof aiProposalOutcomeSchema>;
+  };
+  ai_assist: {
+    request: z.infer<typeof aiAssistRequestSchema>;
+    response: z.infer<typeof aiAssistResultSchema>;
+  };
   ai_apply_proposal: {
     request: z.infer<typeof aiApplyProposalRequestSchema>;
     response: z.infer<typeof graphResultSchema>;
@@ -333,6 +383,10 @@ export interface CommandMap {
   ai_discard_proposal: {
     request: z.infer<typeof aiDiscardProposalRequestSchema>;
     response: z.infer<typeof discardedResultSchema>;
+  };
+  export_save_image: {
+    request: z.infer<typeof exportSaveImageRequestSchema>;
+    response: z.infer<typeof exportSaveImageResultSchema>;
   };
   export_project: { request: ExportRequest; response: ExportResult };
 }

@@ -32,3 +32,7 @@ export type {
   RelationKind,
   ViewMode,
 } from "./schema";
+
+export { diffGraphOps, diffGraphPatches } from "./diff";
+export { proposalToPatchOps } from "./proposal";
+export type { BuildProposalOptions, BuiltProposalOps, ProposalSelection } from "./proposal";

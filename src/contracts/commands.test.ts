@@ -29,7 +29,11 @@ describe("Tauri command catalog", () => {
       "graph_redo",
       "source_create_note",
       "source_import",
+      "source_import_bytes",
+      "source_pick_and_import",
+      "capture_screenshot",
       "source_list",
+      "source_preview",
       "source_delete",
       "ai_credentials_status",
       "ai_set_credential",
@@ -40,6 +44,9 @@ describe("Tauri command catalog", () => {
       "ai_get_settings",
       "ai_set_settings",
       "ai_analyze",
+      "ai_generate",
+      "ai_assist",
+      "export_save_image",
     ]);
     for (const name of IMPLEMENTED_COMMANDS) {
       expect(Object.values(TAURI_COMMANDS)).toContain(name);
