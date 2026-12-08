@@ -131,7 +131,7 @@ fn normalize_node_shape(node: &ConceptNode, project_id: &str) -> Result<(), AppE
         ));
     }
     let label_len = char_len(node.label.trim());
-    if node.label != node.label.trim() || label_len < 1 || label_len > limits::NODE_LABEL_MAX {
+    if node.label != node.label.trim() || !(1..=limits::NODE_LABEL_MAX).contains(&label_len) {
         return Err(AppError::validation("label must be 1 to 200 characters"));
     }
     if let Some(summary) = &node.summary {
@@ -215,7 +215,7 @@ fn normalize_layout_shape(layout: &LayoutPosition) -> Result<(), AppError> {
 pub fn normalize_label(label: &str) -> Result<String, AppError> {
     let trimmed = label.trim();
     let len = char_len(trimmed);
-    if len < 1 || len > limits::NODE_LABEL_MAX {
+    if !(1..=limits::NODE_LABEL_MAX).contains(&len) {
         return Err(AppError::validation("label must be 1 to 200 characters"));
     }
     Ok(trimmed.to_string())

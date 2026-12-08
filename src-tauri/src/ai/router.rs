@@ -327,8 +327,10 @@ mod tests {
 
     #[test]
     fn does_not_fall_back_when_the_toggle_is_off() {
-        let mut settings = AiSettings::default();
-        settings.fallback = false;
+        let settings = AiSettings {
+            fallback: false,
+            ..AiSettings::default()
+        };
         let err = analyze_with_fallback(
             &settings,
             &NimProvider::new(Box::new(Scripted::new(vec![Ok(HttpResponse {

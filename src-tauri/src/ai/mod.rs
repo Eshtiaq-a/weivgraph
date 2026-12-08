@@ -12,6 +12,7 @@ mod router;
 
 pub(crate) use gemini::{production_gemini, AiProvider, GeminiProvider};
 pub(crate) use http::redact;
+#[cfg(test)]
 pub(crate) use http::{HttpClient, HttpRequest, HttpResponse};
 pub(crate) use nim::{NimConfig, NimProvider};
 pub(crate) use parse::AiGraphResponse;

@@ -5,11 +5,14 @@ use std::sync::Mutex;
 use serde_json::{json, Value};
 
 use super::gemini::AiProvider;
-use super::http::{HttpClient, HttpRequest, HttpResponse, UreqClient};
+#[cfg(test)]
+use super::http::HttpResponse;
+use super::http::{HttpClient, HttpRequest, UreqClient};
 use super::parse::AiGraphResponse;
 use super::repair::{propose_with_one_repair, status_error, ModelStep};
 use crate::error::AppError;
 
+#[allow(dead_code)]
 pub const PROVIDER_ID: &str = "nim";
 pub const DEFAULT_BASE_URL: &str = "https://integrate.api.nvidia.com/v1";
 pub const DEFAULT_TEXT_MODEL: &str = "nvidia/nemotron-3-super-120b-a12b";

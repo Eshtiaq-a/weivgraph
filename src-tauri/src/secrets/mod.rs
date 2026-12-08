@@ -131,4 +131,40 @@ mod tests {
             assert!(!err.to_invoke_string().contains(FAKE_KEY));
         }
     }
+
+    #[test]
+    fn skips_live_write_when_no_key_is_available() {
+        let provided = std::env::var("WEIVGRAPH_KEYCHAIN_TEST_KEY").unwrap_or_default();
+        if provided.is_empty() {
+            #[cfg(target_os = "macos")]
+            {
+                match keychain::KeychainStore.api_key(CredentialSlot::Gemini) {
+                    Ok(value) => drop(value),
+                    Err(err) => {
+                        assert!(err.message.contains("Keychain read failed"));
+                    }
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let err = platform_store()
+                    .set_api_key(CredentialSlot::Gemini, "")
+                    .expect_err("no keychain");
+                assert_eq!(err.code, crate::error::AppErrorCode::Unsupported);
+            }
+        } else {
+            #[cfg(target_os = "macos")]
+            {
+                let store = keychain::KeychainStore;
+                store
+                    .set_api_key(CredentialSlot::Gemini, &provided)
+                    .expect("store");
+                assert!(store
+                    .api_key(CredentialSlot::Gemini)
+                    .expect("read")
+                    .is_some());
+                store.clear_api_key(CredentialSlot::Gemini).expect("clear");
+            }
+        }
+    }
 }

@@ -140,7 +140,7 @@ pub fn delete(conn: &Connection, id: &str) -> Result<(), AppError> {
 pub fn normalize_name(name: &str) -> Result<String, AppError> {
     let trimmed = name.trim();
     let len = char_len(trimmed);
-    if len < 1 || len > limits::PROJECT_NAME_MAX {
+    if !(1..=limits::PROJECT_NAME_MAX).contains(&len) {
         return Err(AppError::validation("name must be 1 to 200 characters"));
     }
     Ok(trimmed.to_string())
