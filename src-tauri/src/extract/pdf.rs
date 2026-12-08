@@ -41,6 +41,11 @@ pub fn extract_pdf_limited(
 }
 
 #[cfg(test)]
+pub(crate) fn sample_pdf(pages: &[&str]) -> Vec<u8> {
+    tests::sample_pdf(pages)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use lopdf::{dictionary, Document, Object, Stream};
@@ -49,7 +54,7 @@ mod tests {
         format!("BT /F1 12 Tf 72 720 Td ({text}) Tj ET").into_bytes()
     }
 
-    fn sample_pdf(pages: &[&str]) -> Vec<u8> {
+    pub(super) fn sample_pdf(pages: &[&str]) -> Vec<u8> {
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();
         let font_id = doc.add_object(dictionary! {

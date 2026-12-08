@@ -8,3 +8,6 @@ mod text;
 pub(crate) use classify::{read_classified, ClassifiedFile, ImportType};
 pub(crate) use pdf::extract_pdf;
 pub(crate) use text::extract_document;
+
+#[cfg(test)]
+pub(crate) use pdf::sample_pdf;
