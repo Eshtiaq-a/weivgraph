@@ -32,7 +32,7 @@ pub fn extract_document_limited(
             ));
         }
     };
-    finish(blocks)
+    assemble_blocks(blocks)
 }
 
 pub fn chunk_page(page: i64, text: &str, chunk_chars: usize) -> Vec<ExtractBlock> {
@@ -169,7 +169,9 @@ fn block(kind: &str, page: Option<i64>, text: &str) -> ExtractBlock {
     }
 }
 
-fn finish(blocks: Vec<ExtractBlock>) -> Result<(String, Vec<ExtractBlock>), AppError> {
+pub(crate) fn assemble_blocks(
+    blocks: Vec<ExtractBlock>,
+) -> Result<(String, Vec<ExtractBlock>), AppError> {
     if blocks.len() > limits::MAX_EXTRACT_BLOCKS {
         return Err(AppError::validation("extracted text has too many blocks"));
     }
