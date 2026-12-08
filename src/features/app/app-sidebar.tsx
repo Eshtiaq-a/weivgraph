@@ -11,16 +11,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import {
-  Sidebar,
-  SidebarItem,
-  SidebarSection,
-} from "@/components/layout/sidebar";
+import { Sidebar, SidebarItem, SidebarSection } from "@/components/layout/sidebar";
 import { cn } from "@/lib/utils";
-import {
-  useNavigationStore,
-  type AppView,
-} from "@/stores/navigation-store";
+import { useNavigationStore, type AppView } from "@/stores/navigation-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 const NAV: Array<{ view: AppView; label: string; icon: typeof Home }> = [
@@ -68,12 +61,15 @@ export function AppSidebar() {
       }
     >
       <div className={cn("mb-4 px-2", collapsed && "px-1 text-center")}>
-        <p className={cn("font-semibold tracking-tight", collapsed ? "text-sm" : "text-base")}>
+        <p
+          className={cn(
+            "font-semibold tracking-tight",
+            collapsed ? "text-sm" : "text-base",
+          )}
+        >
           {collapsed ? "WG" : "WeivGraph"}
         </p>
-        {!collapsed ? (
-          <p className="text-meta">Visual knowledge workspace</p>
-        ) : null}
+        {!collapsed ? <p className="text-meta">Visual knowledge workspace</p> : null}
       </div>
 
       <div className="mb-3 px-1">

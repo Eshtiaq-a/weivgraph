@@ -1,19 +1,19 @@
 import { Header } from "@/components/layout/header";
 import { SettingsLayout } from "@/components/layout/settings-layout";
-import { ThemeToggle } from "@/components/theme/theme-toggle";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { SectionHeader } from "@/components/ui/section-header";
 import { SidebarItem } from "@/components/layout/sidebar";
-import { Switch } from "@/components/ui/switch";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { Button } from "@/components/ui/button";
 import {
-  useNavigationStore,
-  type SettingsSection,
-} from "@/stores/navigation-store";
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { SectionHeader } from "@/components/ui/section-header";
+import { Switch } from "@/components/ui/switch";
+import { AiKeysPanel } from "@/features/settings/ai-keys-panel";
+import { useNavigationStore, type SettingsSection } from "@/stores/navigation-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useThemeStore } from "@/stores/theme-store";
 
@@ -35,7 +35,6 @@ export function SettingsView() {
   const setStartupView = useSettingsStore((s) => s.setStartupView);
   const showWelcomeBanner = useSettingsStore((s) => s.showWelcomeBanner);
   const setShowWelcomeBanner = useSettingsStore((s) => s.setShowWelcomeBanner);
-  const geminiKeyConfigured = useSettingsStore((s) => s.geminiKeyConfigured);
 
   return (
     <>
@@ -73,7 +72,9 @@ export function SettingsView() {
             <Card>
               <CardHeader>
                 <CardTitle>Startup</CardTitle>
-                <CardDescription>Choose what opens when WeivGraph launches.</CardDescription>
+                <CardDescription>
+                  Choose what opens when WeivGraph launches.
+                </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex flex-wrap gap-2">
@@ -129,49 +130,7 @@ export function SettingsView() {
           </div>
         ) : null}
 
-        {section === "ai" ? (
-          <div className="space-y-6">
-            <SectionHeader
-              title="AI Provider"
-              description="Google Gemini will power knowledge map generation."
-            />
-            <Alert>
-              <AlertTitle>Credentials not stored yet</AlertTitle>
-              <AlertDescription>
-                Keychain-backed Gemini configuration arrives in a later phase. This
-                screen is a UI placeholder only.
-              </AlertDescription>
-            </Alert>
-            <Card>
-              <CardHeader>
-                <CardTitle>Google Gemini</CardTitle>
-                <CardDescription>
-                  Status:{" "}
-                  <Badge variant={geminiKeyConfigured ? "success" : "secondary"}>
-                    {geminiKeyConfigured ? "Configured" : "Not configured"}
-                  </Badge>
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="gemini-key">API key</Label>
-                  <Input
-                    id="gemini-key"
-                    type="password"
-                    placeholder="Paste key later — not saved in this phase"
-                    disabled
-                  />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button disabled>Save to Keychain</Button>
-                  <Button variant="outline" disabled>
-                    Test connection
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        ) : null}
+        {section === "ai" ? <AiKeysPanel /> : null}
 
         {section === "storage" ? (
           <div className="space-y-6">
@@ -180,19 +139,13 @@ export function SettingsView() {
               description="WeivGraph is local-first."
             />
             <Card>
-              <CardContent className="space-y-3 pt-6 text-sm text-foreground-secondary">
+              <CardContent className="text-foreground-secondary space-y-3 pt-6 text-sm">
                 <p>
-                  Workspace metadata for this phase is stored in browser/local app
-                  storage on this device. SQLite project files will live in the Tauri
-                  app data directory in a later phase.
+                  Dashboard workspace cards stay on this device. Projects, graphs, and
+                  sources are stored in the local SQLite database. API keys are saved only
+                  through the Keychain commands and are not written here.
                 </p>
-                <p>
-                  Backup and export controls will appear here once persistence is
-                  implemented. No cloud sync is planned for the MVP.
-                </p>
-                <Button variant="outline" disabled>
-                  Choose backup folder
-                </Button>
+                <p>No cloud sync is planned for the MVP.</p>
               </CardContent>
             </Card>
           </div>
@@ -206,7 +159,7 @@ export function SettingsView() {
                 <CardTitle>WeivGraph</CardTitle>
                 <CardDescription>Version 0.1.0</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3 text-sm text-foreground-secondary">
+              <CardContent className="text-foreground-secondary space-y-3 text-sm">
                 <p>
                   AI-powered visual knowledge workspace for macOS. Transform thoughts,
                   screenshots, and documents into editable mind maps, trees, knowledge

@@ -7,7 +7,6 @@ export type StartupView = "home" | "last";
 type SettingsState = {
   startupView: StartupView;
   showWelcomeBanner: boolean;
-  geminiKeyConfigured: boolean;
 };
 
 type SettingsStore = SettingsState & {
@@ -21,13 +20,18 @@ function load(): SettingsState {
   const defaults: SettingsState = {
     startupView: "home",
     showWelcomeBanner: true,
-    geminiKeyConfigured: false,
   };
   if (typeof window === "undefined") return defaults;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
-    return { ...defaults, ...(JSON.parse(raw) as Partial<SettingsState>) };
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return defaults;
+    const record = parsed as Record<string, unknown>;
+    return {
+      startupView: record.startupView === "last" ? "last" : "home",
+      showWelcomeBanner: record.showWelcomeBanner !== false,
+    };
   } catch {
     return defaults;
   }
@@ -35,16 +39,22 @@ function load(): SettingsState {
 
 function persist(state: SettingsState) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        startupView: state.startupView,
+        showWelcomeBanner: state.showWelcomeBanner,
+      }),
+    );
   } catch {
-    // ignore
+    // ignore quota and private-mode failures
   }
 }
 
+/** Local UI preferences only. API keys never belong in this store. */
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
   startupView: "home",
   showWelcomeBanner: true,
-  geminiKeyConfigured: false,
   hydrated: false,
   hydrate: () => {
     if (get().hydrated) return;
@@ -53,22 +63,14 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   setStartupView: (startupView) => {
     set((state) => {
       const next = { ...state, startupView };
-      persist({
-        startupView: next.startupView,
-        showWelcomeBanner: next.showWelcomeBanner,
-        geminiKeyConfigured: next.geminiKeyConfigured,
-      });
+      persist(next);
       return { startupView };
     });
   },
   setShowWelcomeBanner: (showWelcomeBanner) => {
     set((state) => {
       const next = { ...state, showWelcomeBanner };
-      persist({
-        startupView: next.startupView,
-        showWelcomeBanner: next.showWelcomeBanner,
-        geminiKeyConfigured: next.geminiKeyConfigured,
-      });
+      persist(next);
       return { showWelcomeBanner };
     });
   },
