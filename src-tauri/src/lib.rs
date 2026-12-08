@@ -1,5 +1,6 @@
 mod commands;
 mod error;
+mod secrets;
 
 pub use error::{AppError, AppErrorCode};
 
