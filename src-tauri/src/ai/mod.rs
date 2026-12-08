@@ -3,6 +3,7 @@
 
 mod gemini;
 mod http;
+mod nim;
 mod parse;
 mod prompt;
 mod repair;
