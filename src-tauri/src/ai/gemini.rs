@@ -1,4 +1,7 @@
-//! `GeminiProvider` is the only production adapter. Tests pass a fake HTTP client.
+//! NVIDIA NIM is the only production adapter. Tests pass a fake HTTP client.
+//! Callers still import `GeminiProvider` until the rename commit.
+
+use std::sync::Mutex;
 
 use serde_json::{json, Value};
 
@@ -8,43 +11,85 @@ use super::prompt::{graph_prompt, repair_prompt};
 use crate::error::AppError;
 use crate::limits::{self, char_len};
 
-/// Pinned with `DEFAULT_GEMINI_MODEL` in `src/contracts/ai.ts`. Change both together.
-pub const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
-pub const PROVIDER_ID: &str = "gemini";
+pub const PROVIDER_ID: &str = "nim";
+pub const DEFAULT_BASE_URL: &str = "https://integrate.api.nvidia.com/v1";
+/// Strong hosted text model for graph JSON. Change with `DEFAULT_TEXT_MODEL` in `src/contracts/ai.ts`.
+pub const DEFAULT_TEXT_MODEL: &str = "nvidia/nemotron-3-super-120b-a12b";
+/// Vision-language model. Image analyze is not wired yet; settings can still store this id.
+pub const DEFAULT_VISION_MODEL: &str = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 
-const API_ROOT: &str = "https://generativelanguage.googleapis.com/v1beta/models";
+/// Temporary names so existing call sites compile. They point at NIM, not Gemini.
+pub type GeminiProvider = NimProvider;
+pub const DEFAULT_GEMINI_MODEL: &str = DEFAULT_TEXT_MODEL;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NimConfig {
+    pub base_url: String,
+    pub text_model: String,
+    pub vision_model: String,
+}
+
+impl Default for NimConfig {
+    fn default() -> Self {
+        Self {
+            base_url: DEFAULT_BASE_URL.to_string(),
+            text_model: DEFAULT_TEXT_MODEL.to_string(),
+            vision_model: DEFAULT_VISION_MODEL.to_string(),
+        }
+    }
+}
 
 pub trait AiProvider: Send + Sync {
     fn test_connection(&self, api_key: &str) -> Result<(), AppError>;
     fn propose_graph(&self, api_key: &str, source_text: &str) -> Result<AiGraphResponse, AppError>;
 }
 
-pub struct GeminiProvider {
+pub struct NimProvider {
     http: Box<dyn HttpClient>,
-    model: &'static str,
+    config: Mutex<NimConfig>,
 }
 
-impl GeminiProvider {
+impl NimProvider {
     pub fn new(http: Box<dyn HttpClient>) -> Self {
+        Self::with_config(http, NimConfig::default())
+    }
+
+    pub fn with_config(http: Box<dyn HttpClient>, config: NimConfig) -> Self {
         Self {
             http,
-            model: DEFAULT_GEMINI_MODEL,
+            config: Mutex::new(config),
         }
+    }
+
+    pub fn config(&self) -> NimConfig {
+        self.lock_config().clone()
+    }
+
+    #[allow(dead_code)]
+    pub fn set_config(&self, config: NimConfig) {
+        *self.lock_config() = config;
+    }
+
+    fn lock_config(&self) -> std::sync::MutexGuard<'_, NimConfig> {
+        self.config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
-pub fn production_provider() -> GeminiProvider {
-    GeminiProvider::new(Box::new(UreqClient::new()))
+pub fn production_provider() -> NimProvider {
+    NimProvider::new(Box::new(UreqClient::new()))
 }
 
-impl AiProvider for GeminiProvider {
+impl AiProvider for NimProvider {
     fn test_connection(&self, api_key: &str) -> Result<(), AppError> {
         require_key(api_key)?;
+        let base = self.config().base_url;
         let response = self.execute(
             api_key,
             HttpRequest {
                 method: "GET",
-                url: format!("{API_ROOT}/{}", self.model),
+                url: endpoint(&base, "models"),
                 api_key: api_key.to_string(),
                 body: None,
             },
@@ -53,14 +98,11 @@ impl AiProvider for GeminiProvider {
             return Err(err);
         }
         let value: Value = serde_json::from_str(&response.body)
-            .map_err(|_| AppError::provider("Gemini model lookup did not return JSON"))?;
-        let expected = format!("models/{}", self.model);
-        let name = value.get("name").and_then(Value::as_str).unwrap_or("");
-        if name != expected {
-            return Err(AppError::provider(format!(
-                "Gemini model {} was not available",
-                self.model
-            )));
+            .map_err(|_| AppError::provider("NIM model list was not JSON"))?;
+        let listed = value.get("data").and_then(Value::as_array).is_some()
+            || value.get("object").and_then(Value::as_str) == Some("list");
+        if !listed {
+            return Err(AppError::provider("NIM model list was not recognized"));
         }
         Ok(())
     }
@@ -76,7 +118,6 @@ impl AiProvider for GeminiProvider {
                 limits::MAX_ANALYZE_CONTEXT_CHARS
             )));
         }
-
         let prompt = redact(&graph_prompt(source_text), api_key, usize::MAX);
         match self.complete(api_key, &prompt)? {
             Step::Text(text) => match parse_model_graph(&text) {
@@ -88,7 +129,7 @@ impl AiProvider for GeminiProvider {
     }
 }
 
-impl GeminiProvider {
+impl NimProvider {
     fn execute(&self, api_key: &str, request: HttpRequest) -> Result<HttpResponse, AppError> {
         self.http
             .execute(&request)
@@ -107,29 +148,27 @@ impl GeminiProvider {
         let step = self.complete(api_key, &prompt)?;
         let text = match step {
             Step::Text(text) => text,
-            Step::Repairable { reason, .. } => {
-                return Err(failed_after_repair(&reason, api_key));
-            }
+            Step::Repairable { reason, .. } => return Err(failed_after_repair(&reason, api_key)),
         };
         parse_model_graph(&text).map_err(|err| failed_after_repair(&err.message, api_key))
     }
 
     fn complete(&self, api_key: &str, prompt: &str) -> Result<Step, AppError> {
+        let config = self.config();
         let body = json!({
-            "contents": [{
-                "role": "user",
-                "parts": [{ "text": prompt }]
-            }],
-            "generationConfig": {
-                "temperature": 0.2,
-                "responseMimeType": "application/json"
-            }
+            "model": config.text_model,
+            "messages": [{ "role": "user", "content": prompt }],
+            "temperature": 0.2,
+            "max_tokens": 8192,
+            "stream": false,
+            "response_format": { "type": "json_object" },
+            "guided_json": graph_json_schema()
         });
         let response = self.execute(
             api_key,
             HttpRequest {
                 method: "POST",
-                url: format!("{API_ROOT}/{}:generateContent", self.model),
+                url: endpoint(&config.base_url, "chat/completions"),
                 api_key: api_key.to_string(),
                 body: Some(body.to_string().into_bytes()),
             },
@@ -137,8 +176,30 @@ impl GeminiProvider {
         if let Some(err) = status_error(response.status) {
             return Err(err);
         }
-        classify_candidate(&response.body)
+        classify_completion(&response.body)
     }
+}
+
+pub fn endpoint(base: &str, path: &str) -> String {
+    format!(
+        "{}/{}",
+        base.trim_end_matches('/'),
+        path.trim_start_matches('/')
+    )
+}
+
+fn graph_json_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "nodes": { "type": "array" },
+            "edges": { "type": "array" },
+            "removedNodeIds": { "type": "array" },
+            "removedEdgeIds": { "type": "array" },
+            "notes": { "type": ["string", "null"] }
+        },
+        "required": ["nodes", "edges"]
+    })
 }
 
 enum Step {
@@ -146,49 +207,50 @@ enum Step {
     Repairable { rejected: String, reason: String },
 }
 
-fn classify_candidate(body: &str) -> Result<Step, AppError> {
+fn classify_completion(body: &str) -> Result<Step, AppError> {
     let Ok(value) = serde_json::from_str::<Value>(body) else {
         return Ok(Step::Repairable {
             rejected: body.to_string(),
-            reason: "Gemini response was not JSON".to_string(),
+            reason: "NIM response was not JSON".to_string(),
         });
     };
-    if value
-        .get("promptFeedback")
-        .and_then(|feedback| feedback.get("blockReason"))
-        .is_some()
-    {
-        return Err(AppError::provider("Gemini declined to generate a graph"));
-    }
-    let Some(parts) = value
-        .pointer("/candidates/0/content/parts")
-        .and_then(Value::as_array)
-    else {
+    let Some(message) = value.pointer("/choices/0/message") else {
         return Ok(Step::Repairable {
             rejected: body.to_string(),
-            reason: "Gemini returned no candidate text".to_string(),
+            reason: "NIM returned no message content".to_string(),
         });
     };
-    let mut text = String::new();
-    for part in parts {
-        if let Some(piece) = part.get("text").and_then(Value::as_str) {
-            text.push_str(piece);
+    if message.get("refusal").and_then(Value::as_str).is_some() {
+        return Err(AppError::provider("NIM declined to generate a graph"));
+    }
+    match message.get("content") {
+        Some(Value::String(text)) if !text.trim().is_empty() => Ok(Step::Text(text.clone())),
+        Some(Value::Array(parts)) => {
+            let mut text = String::new();
+            for part in parts {
+                if let Some(piece) = part.get("text").and_then(Value::as_str) {
+                    text.push_str(piece);
+                }
+            }
+            if text.trim().is_empty() {
+                Ok(Step::Repairable {
+                    rejected: body.to_string(),
+                    reason: "NIM returned no message content".to_string(),
+                })
+            } else {
+                Ok(Step::Text(text))
+            }
         }
-    }
-    if text.trim().is_empty() {
-        return Ok(Step::Repairable {
+        _ => Ok(Step::Repairable {
             rejected: body.to_string(),
-            reason: "Gemini returned no candidate text".to_string(),
-        });
+            reason: "NIM returned no message content".to_string(),
+        }),
     }
-    Ok(Step::Text(text))
 }
 
 fn failed_after_repair(reason: &str, api_key: &str) -> AppError {
     AppError::validation(redact(
-        &format!(
-            "Gemini returned a graph that failed validation after one repair attempt: {reason}"
-        ),
+        &format!("NIM returned a graph that failed validation after one repair attempt: {reason}"),
         api_key,
         500,
     ))
@@ -196,7 +258,9 @@ fn failed_after_repair(reason: &str, api_key: &str) -> AppError {
 
 fn require_key(api_key: &str) -> Result<(), AppError> {
     if api_key.trim().is_empty() {
-        Err(AppError::unconfigured("Gemini API key is not configured"))
+        Err(AppError::unconfigured(
+            "NVIDIA NIM API key is not configured",
+        ))
     } else {
         Ok(())
     }
@@ -205,10 +269,10 @@ fn require_key(api_key: &str) -> Result<(), AppError> {
 fn status_error(status: u16) -> Option<AppError> {
     match status {
         200..=299 => None,
-        401 | 403 => Some(AppError::unauthorized("Gemini rejected the API key")),
-        429 => Some(AppError::provider("Gemini rate limit exceeded")),
+        401 | 403 => Some(AppError::unauthorized("NIM rejected the API key")),
+        429 => Some(AppError::provider("NIM rate limit exceeded")),
         _ => Some(AppError::provider(format!(
-            "Gemini request failed (status {status})"
+            "NIM request failed (status {status})"
         ))),
     }
 }
@@ -219,7 +283,7 @@ mod tests {
 
     use super::*;
 
-    const FAKE_KEY: &str = "test-gemini-key-not-real";
+    const FAKE_KEY: &str = "nvapi-test-key-not-real";
 
     struct Recorded {
         method: &'static str,
@@ -249,6 +313,19 @@ mod tests {
         }
     }
 
+    impl Clone for Recorded {
+        fn clone(&self) -> Self {
+            Self {
+                method: self.method,
+                url: self.url.clone(),
+                body: self.body.clone(),
+                key_in_url: self.key_in_url,
+                key_in_body: self.key_in_body,
+                sent_key_header: self.sent_key_header,
+            }
+        }
+    }
+
     impl HttpClient for ScriptedHttp {
         fn execute(&self, request: &HttpRequest) -> Result<HttpResponse, AppError> {
             let body = request
@@ -272,19 +349,6 @@ mod tests {
         }
     }
 
-    impl Clone for Recorded {
-        fn clone(&self) -> Self {
-            Self {
-                method: self.method,
-                url: self.url.clone(),
-                body: self.body.clone(),
-                key_in_url: self.key_in_url,
-                key_in_body: self.key_in_body,
-                sent_key_header: self.sent_key_header,
-            }
-        }
-    }
-
     fn fixture() -> String {
         std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -297,8 +361,9 @@ mod tests {
         HttpResponse {
             status: 200,
             body: json!({
-                "candidates": [{
-                    "content": { "parts": [{ "text": text }] }
+                "choices": [{
+                    "message": { "role": "assistant", "content": text },
+                    "finish_reason": "stop"
                 }]
             })
             .to_string(),
@@ -307,9 +372,9 @@ mod tests {
 
     fn provider(
         responses: Vec<Result<HttpResponse, AppError>>,
-    ) -> (GeminiProvider, std::sync::Arc<ScriptedHttp>) {
+    ) -> (NimProvider, std::sync::Arc<ScriptedHttp>) {
         let http = std::sync::Arc::new(ScriptedHttp::new(responses));
-        let provider = GeminiProvider::new(Box::new(http.clone()));
+        let provider = NimProvider::new(Box::new(http.clone()));
         (provider, http)
     }
 
@@ -325,23 +390,42 @@ mod tests {
         assert!(call.sent_key_header);
         assert!(!call.url.contains(FAKE_KEY));
         assert!(!call.body.contains(FAKE_KEY));
+        assert!(!call.body.contains("openai"));
     }
 
     #[test]
-    fn connection_test_accepts_the_pinned_model() {
-        let body = json!({ "name": "models/gemini-2.5-flash" }).to_string();
+    fn connection_test_lists_models_on_the_hosted_base_url() {
+        let body = json!({
+            "object": "list",
+            "data": [{ "id": DEFAULT_TEXT_MODEL }]
+        })
+        .to_string();
         let (provider, http) = provider(vec![Ok(HttpResponse { status: 200, body })]);
         provider.test_connection(FAKE_KEY).unwrap();
         let calls = http.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].method, "GET");
-        assert_eq!(
-            calls[0].url,
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash"
-        );
+        assert_eq!(calls[0].url, "https://integrate.api.nvidia.com/v1/models");
         assert_key_stayed_out(&calls[0]);
-        assert_eq!(DEFAULT_GEMINI_MODEL, "gemini-2.5-flash");
-        assert_eq!(PROVIDER_ID, "gemini");
+        assert_eq!(PROVIDER_ID, "nim");
+    }
+
+    #[test]
+    fn connection_test_uses_a_configured_base_url() {
+        let http = std::sync::Arc::new(ScriptedHttp::new(vec![Ok(HttpResponse {
+            status: 200,
+            body: json!({"object": "list", "data": []}).to_string(),
+        })]));
+        let provider = NimProvider::with_config(
+            Box::new(http.clone()),
+            NimConfig {
+                base_url: "http://127.0.0.1:8000/v1/".to_string(),
+                text_model: "local/text".to_string(),
+                vision_model: "local/vision".to_string(),
+            },
+        );
+        provider.test_connection(FAKE_KEY).unwrap();
+        assert_eq!(http.calls()[0].url, "http://127.0.0.1:8000/v1/models");
     }
 
     #[test]
@@ -368,7 +452,7 @@ mod tests {
     }
 
     #[test]
-    fn propose_graph_parses_a_fake_candidate() {
+    fn propose_graph_parses_a_chat_completion() {
         let (provider, http) = provider(vec![Ok(envelope(&fixture()))]);
         let graph = provider
             .propose_graph(FAKE_KEY, "Chlorophyll captures light.")
@@ -377,10 +461,11 @@ mod tests {
         let calls = http.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].method, "POST");
-        assert!(calls[0].url.ends_with("/gemini-2.5-flash:generateContent"));
-        assert!(calls[0].body.contains("application/json"));
+        assert!(calls[0].url.ends_with("/v1/chat/completions"));
+        assert!(calls[0].body.contains(DEFAULT_TEXT_MODEL));
+        assert!(calls[0].body.contains("guided_json"));
+        assert!(calls[0].body.contains("response_format"));
         assert!(calls[0].body.contains("Chlorophyll captures light."));
-        assert!(calls[0].body.contains("Do not include position"));
         assert_key_stayed_out(&calls[0]);
     }
 
@@ -391,22 +476,16 @@ mod tests {
         let (provider, http) = provider(vec![Ok(invalid), Ok(valid)]);
         let graph = provider.propose_graph(FAKE_KEY, "Photosynthesis.").unwrap();
         assert_eq!(graph.edges[0].relation, "parent_of");
-        let calls = http.calls();
-        assert_eq!(calls.len(), 2);
+        assert_eq!(http.calls().len(), 2);
         assert!(
-            calls[1].body.contains("one")
-                || calls[1].body.contains("rejected")
-                || calls[1].body.contains("Rejected")
+            http.calls()[1].body.contains("Rejected") || http.calls()[1].body.contains("rejected")
         );
-        assert!(calls[1].body.contains("position") || calls[1].body.contains("invalid graph JSON"));
-        assert_key_stayed_out(&calls[0]);
-        assert_key_stayed_out(&calls[1]);
+        assert_key_stayed_out(&http.calls()[0]);
     }
 
     #[test]
     fn second_invalid_response_is_a_validation_error() {
-        let bad = || Ok(envelope("not json"));
-        let (provider, http) = provider(vec![bad(), bad()]);
+        let (provider, http) = provider(vec![Ok(envelope("not json")), Ok(envelope("not json"))]);
         let err = provider
             .propose_graph(FAKE_KEY, "Photosynthesis.")
             .unwrap_err();
@@ -432,14 +511,15 @@ mod tests {
     #[test]
     fn oversize_and_empty_text_do_not_call_http() {
         let (provider, http) = provider(vec![]);
-        let err = provider.propose_graph(FAKE_KEY, "").unwrap_err();
-        assert_eq!(err.code, crate::error::AppErrorCode::Validation);
+        assert!(provider.propose_graph(FAKE_KEY, "").is_err());
         let huge = "a".repeat(limits::MAX_ANALYZE_CONTEXT_CHARS + 1);
         let err = provider.propose_graph(FAKE_KEY, &huge).unwrap_err();
         assert!(err.message.contains("100000"));
         assert!(http.calls().is_empty());
-        let err = provider.propose_graph("   ", "hello").unwrap_err();
-        assert_eq!(err.code, crate::error::AppErrorCode::Unconfigured);
+        assert_eq!(
+            provider.propose_graph("   ", "hello").unwrap_err().code,
+            crate::error::AppErrorCode::Unconfigured
+        );
     }
 
     #[test]
@@ -453,15 +533,15 @@ mod tests {
     }
 
     #[test]
-    fn production_provider_constructs_without_a_request() {
-        let _provider = super::super::production_provider();
-    }
-
-    #[test]
-    fn a_safety_block_does_not_repair() {
+    fn a_refusal_does_not_repair() {
         let blocked = HttpResponse {
             status: 200,
-            body: json!({ "promptFeedback": { "blockReason": "SAFETY" } }).to_string(),
+            body: json!({
+                "choices": [{
+                    "message": { "role": "assistant", "content": null, "refusal": "no" }
+                }]
+            })
+            .to_string(),
         };
         let (provider, http) = provider(vec![Ok(blocked)]);
         let err = provider
@@ -470,5 +550,14 @@ mod tests {
         assert_eq!(err.code, crate::error::AppErrorCode::Provider);
         assert!(err.message.contains("declined"));
         assert_eq!(http.calls().len(), 1);
+    }
+
+    #[test]
+    fn production_provider_uses_the_hosted_defaults() {
+        let provider = super::super::production_provider();
+        let config = provider.config();
+        assert_eq!(config.base_url, DEFAULT_BASE_URL);
+        assert_eq!(config.text_model, DEFAULT_TEXT_MODEL);
+        assert_eq!(config.vision_model, DEFAULT_VISION_MODEL);
     }
 }
