@@ -33,6 +33,10 @@ describe("Tauri command catalog", () => {
       "ai_set_credential",
       "ai_clear_credential",
       "ai_test_connection",
+      "ai_test_nim_connection",
+      "ai_test_gemini_connection",
+      "ai_get_settings",
+      "ai_set_settings",
       "ai_analyze",
     ]);
     for (const name of IMPLEMENTED_COMMANDS) {
@@ -90,6 +94,7 @@ describe("Tauri command catalog", () => {
     const result = {
       proposalId: "22222222-2222-4222-8222-222222222222",
       projectId: "11111111-1111-4111-8111-111111111111",
+      provider: "gemini",
       model: "gemini-2.5-flash",
       proposal,
       warnings: [],
