@@ -7,9 +7,11 @@ use serde_json::{json, Value};
 
 #[cfg(test)]
 use super::http::HttpResponse;
-use super::http::{HttpClient, HttpRequest, UreqClient};
+use super::http::{redact, HttpClient, HttpRequest, UreqClient};
 use super::parse::AiGraphResponse;
-use super::repair::{propose_with_one_repair, status_error, ModelStep};
+use super::repair::{
+    propose_prompt_with_one_repair, propose_with_one_repair, status_error, ModelStep,
+};
 use crate::error::AppError;
 
 /// Pinned with `DEFAULT_GEMINI_MODEL` in `src/contracts/ai.ts`.
@@ -35,6 +37,13 @@ pub trait AiProvider: Send + Sync {
     }
     fn test_connection(&self, api_key: &str) -> Result<(), AppError>;
     fn propose_graph(&self, api_key: &str, source_text: &str) -> Result<AiGraphResponse, AppError>;
+    fn propose_graph_with_prompt(
+        &self,
+        api_key: &str,
+        prompt: &str,
+    ) -> Result<AiGraphResponse, AppError> {
+        self.propose_graph(api_key, prompt)
+    }
     fn propose_graph_from_image(
         &self,
         api_key: &str,
@@ -42,6 +51,11 @@ pub trait AiProvider: Send + Sync {
         mime: &str,
         bytes: &[u8],
     ) -> Result<AiGraphResponse, AppError>;
+    fn complete_text(&self, _api_key: &str, _prompt: &str) -> Result<String, AppError> {
+        Err(AppError::unsupported(
+            "text completion is not implemented for this provider",
+        ))
+    }
 }
 
 pub struct GeminiProvider {
@@ -120,6 +134,16 @@ impl AiProvider for GeminiProvider {
         })
     }
 
+    fn propose_graph_with_prompt(
+        &self,
+        api_key: &str,
+        prompt: &str,
+    ) -> Result<AiGraphResponse, AppError> {
+        propose_prompt_with_one_repair(api_key, prompt, "Gemini", |step_prompt| {
+            self.complete(api_key, step_prompt)
+        })
+    }
+
     fn propose_graph_from_image(
         &self,
         api_key: &str,
@@ -136,6 +160,43 @@ impl AiProvider for GeminiProvider {
             |prompt| self.complete_vision(api_key, prompt, mime, bytes),
             |prompt| self.complete(api_key, prompt),
         )
+    }
+
+    fn complete_text(&self, api_key: &str, prompt: &str) -> Result<String, AppError> {
+        if api_key.trim().is_empty() {
+            return Err(AppError::unconfigured("Gemini API key is not configured"));
+        }
+        if prompt.trim().is_empty() {
+            return Err(AppError::validation("Prompt is empty"));
+        }
+        let safe_prompt = redact(prompt, api_key, usize::MAX);
+        let model = self.text();
+        let body = json!({
+            "contents": [{ "role": "user", "parts": [{ "text": safe_prompt }] }],
+            "generationConfig": {
+                "temperature": 0.3
+            }
+        });
+        let response = self
+            .http
+            .execute_google(&HttpRequest {
+                method: "POST",
+                url: format!("{API_ROOT}/{model}:generateContent"),
+                api_key: api_key.to_string(),
+                body: Some(body.to_string().into_bytes()),
+            })
+            .map_err(|err| AppError::new(err.code, redact(&err.message, api_key, 500)))?;
+        if let Some(err) = status_error("Gemini", response.status) {
+            return Err(err);
+        }
+        match classify_gemini(&response.body)? {
+            ModelStep::Text(text) => Ok(text.trim().to_string()),
+            ModelStep::Repairable { reason, .. } => Err(AppError::provider(redact(
+                &format!("Gemini returned empty text: {reason}"),
+                api_key,
+                500,
+            ))),
+        }
     }
 }
 

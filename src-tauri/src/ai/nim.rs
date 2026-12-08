@@ -7,9 +7,11 @@ use serde_json::{json, Value};
 use super::gemini::AiProvider;
 #[cfg(test)]
 use super::http::HttpResponse;
-use super::http::{HttpClient, HttpRequest, UreqClient};
+use super::http::{redact, HttpClient, HttpRequest, UreqClient};
 use super::parse::AiGraphResponse;
-use super::repair::{propose_with_one_repair, status_error, ModelStep};
+use super::repair::{
+    propose_prompt_with_one_repair, propose_with_one_repair, status_error, ModelStep,
+};
 use crate::error::AppError;
 
 #[allow(dead_code)]
@@ -109,6 +111,16 @@ impl AiProvider for NimProvider {
         })
     }
 
+    fn propose_graph_with_prompt(
+        &self,
+        api_key: &str,
+        prompt: &str,
+    ) -> Result<AiGraphResponse, AppError> {
+        propose_prompt_with_one_repair(api_key, prompt, "NIM", |step_prompt| {
+            self.complete(api_key, step_prompt)
+        })
+    }
+
     fn propose_graph_from_image(
         &self,
         api_key: &str,
@@ -125,6 +137,44 @@ impl AiProvider for NimProvider {
             |prompt| self.complete_vision(api_key, prompt, mime, bytes),
             |prompt| self.complete(api_key, prompt),
         )
+    }
+
+    fn complete_text(&self, api_key: &str, prompt: &str) -> Result<String, AppError> {
+        if api_key.trim().is_empty() {
+            return Err(AppError::unconfigured("NIM API key is not configured"));
+        }
+        if prompt.trim().is_empty() {
+            return Err(AppError::validation("Prompt is empty"));
+        }
+        let safe_prompt = redact(prompt, api_key, usize::MAX);
+        let config = self.config();
+        let body = json!({
+            "model": config.text_model,
+            "messages": [{ "role": "user", "content": safe_prompt }],
+            "temperature": 0.3,
+            "max_tokens": 4096,
+            "stream": false
+        });
+        let response = self
+            .http
+            .execute(&HttpRequest {
+                method: "POST",
+                url: endpoint(&config.base_url, "chat/completions"),
+                api_key: api_key.to_string(),
+                body: Some(body.to_string().into_bytes()),
+            })
+            .map_err(|err| AppError::new(err.code, redact(&err.message, api_key, 500)))?;
+        if let Some(err) = status_error("NIM", response.status) {
+            return Err(err);
+        }
+        match classify_nim(&response.body)? {
+            ModelStep::Text(text) => Ok(text.trim().to_string()),
+            ModelStep::Repairable { reason, .. } => Err(AppError::provider(redact(
+                &format!("NIM returned empty text: {reason}"),
+                api_key,
+                500,
+            ))),
+        }
     }
 }
 

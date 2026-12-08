@@ -11,12 +11,12 @@ pub enum ModelStep {
     Repairable { rejected: String, reason: String },
 }
 
-/// Send the graph prompt, validate, and on invalid output try exactly once more.
+/// Send the default graph prompt for `source_text`, validate, and repair once if needed.
 pub fn propose_with_one_repair(
     api_key: &str,
     source_text: &str,
     provider_name: &str,
-    mut complete: impl FnMut(&str) -> Result<ModelStep, AppError>,
+    complete: impl FnMut(&str) -> Result<ModelStep, AppError>,
 ) -> Result<AiGraphResponse, AppError> {
     if api_key.trim().is_empty() {
         return Err(AppError::unconfigured(format!(
@@ -32,8 +32,27 @@ pub fn propose_with_one_repair(
             limits::MAX_ANALYZE_CONTEXT_CHARS
         )));
     }
+    let prompt = graph_prompt(source_text);
+    propose_prompt_with_one_repair(api_key, &prompt, provider_name, complete)
+}
 
-    let prompt = redact(&graph_prompt(source_text), api_key, usize::MAX);
+/// Send a pre-built JSON graph prompt, validate, and on invalid output try once more.
+pub fn propose_prompt_with_one_repair(
+    api_key: &str,
+    raw_prompt: &str,
+    provider_name: &str,
+    mut complete: impl FnMut(&str) -> Result<ModelStep, AppError>,
+) -> Result<AiGraphResponse, AppError> {
+    if api_key.trim().is_empty() {
+        return Err(AppError::unconfigured(format!(
+            "{provider_name} API key is not configured"
+        )));
+    }
+    if raw_prompt.trim().is_empty() {
+        return Err(AppError::validation("Prompt is empty"));
+    }
+
+    let prompt = redact(raw_prompt, api_key, usize::MAX);
     let first = match complete(&prompt)? {
         ModelStep::Text(text) => match parse_model_graph(&text) {
             Ok(graph) => return Ok(graph),
@@ -76,7 +95,9 @@ pub fn fallback_eligible(err: &AppError) -> bool {
         AppErrorCode::Validation => err.message.contains("one repair attempt"),
         AppErrorCode::Provider => {
             let message = err.message.to_ascii_lowercase();
-            message.contains("rate limit") || message.contains("status 5")
+            message.contains("rate limit")
+                || message.contains("status 5")
+                || message.contains("empty text")
         }
         _ => false,
     }

@@ -229,6 +229,7 @@ fn store_failed(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn insert_result(
     conn: &mut Connection,
     project_id: &str,
@@ -320,6 +321,18 @@ pub fn delete(conn: &Connection, id: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+pub fn rename_title(conn: &Connection, id: &str, title: &str) -> Result<Source, AppError> {
+    let title = normalize_title(title)?;
+    let _existing = get(conn, id)?;
+    let now = now_timestamp();
+    conn.execute(
+        "UPDATE sources SET title = ?1, updated_at = ?2 WHERE id = ?3",
+        params![title, now, id],
+    )
+    .map_err(map_db)?;
+    get(conn, id)
+}
+
 fn insert_source(conn: &Connection, source: &Source) -> Result<(), AppError> {
     if !limits::SOURCE_KINDS.contains(&source.kind.as_str()) {
         return Err(AppError::validation("unknown source kind"));
@@ -357,6 +370,21 @@ pub fn normalize_title(title: &str) -> Result<String, AppError> {
         return Err(AppError::validation("title must be 1 to 200 characters"));
     }
     Ok(trimmed.to_string())
+}
+
+fn map_source(row: &rusqlite::Row<'_>) -> rusqlite::Result<Source> {
+    Ok(Source {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        kind: row.get(2)?,
+        title: row.get(3)?,
+        created_at: row.get(4)?,
+        updated_at: row.get(5)?,
+        raw_uri: row.get(6)?,
+        checksum: row.get(7)?,
+        extract_status: row.get(8)?,
+        extract_error: row.get(9)?,
+    })
 }
 
 #[cfg(test)]
@@ -478,19 +506,4 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.code, AppErrorCode::Validation);
     }
-}
-
-fn map_source(row: &rusqlite::Row<'_>) -> rusqlite::Result<Source> {
-    Ok(Source {
-        id: row.get(0)?,
-        project_id: row.get(1)?,
-        kind: row.get(2)?,
-        title: row.get(3)?,
-        created_at: row.get(4)?,
-        updated_at: row.get(5)?,
-        raw_uri: row.get(6)?,
-        checksum: row.get(7)?,
-        extract_status: row.get(8)?,
-        extract_error: row.get(9)?,
-    })
 }

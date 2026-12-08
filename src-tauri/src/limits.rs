@@ -30,8 +30,14 @@ pub const MAX_SOURCES_PER_PROJECT: usize = 400;
 pub const MAX_PATCH_OPS: usize = 500;
 pub const MAX_PROPOSAL_NODES: usize = 200;
 pub const MAX_PROPOSAL_EDGES: usize = 400;
+pub const MAX_SOURCES_PER_ANALYZE: usize = 20;
 pub const MAX_ANALYZE_CONTEXT_CHARS: usize = 100_000;
+pub const FOCUS_MAX: usize = 500;
 pub const AI_NOTES_MAX: usize = 2_000;
+pub const WARNING_MAX: usize = 500;
+pub const MAX_WARNINGS: usize = 50;
+pub const MAX_PREVIEW_IMAGE_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_PREVIEW_TEXT_CHARS: usize = 1_200;
 
 pub const DEFAULT_VIEW: &str = "knowledge_graph";
 pub const HIERARCHY_RELATION: &str = "parent_of";

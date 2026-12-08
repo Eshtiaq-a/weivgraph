@@ -1,21 +1,35 @@
-//! Credential and analyze commands. API keys cross IPC once and are not logged,
-//! stored in SQLite, or copied into a response or an error string.
+//! Credential, analyze, multi-source generate, and context-aware assist commands.
+//! API keys cross IPC once and are never logged, stored in SQLite, or echoed.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
+use crate::ai::assist::{
+    build_proposal_assist_prompt, build_text_assist_prompt, sanitize_assist_proposal, AssistAction,
+};
+use crate::ai::chunk::{
+    cap_chunks, chunk_text, format_extracted_blocks, TextChunk, CHUNK_TARGET_CHARS,
+    MAX_GENERATE_CHUNKS,
+};
+use crate::ai::merge::{merge_proposals, push_warning, PartialProposal};
+use crate::ai::prompt::graph_prompt_with_options;
 use crate::ai::{
-    analyze_image_with_fallback, analyze_with_fallback, redact, AiGraphResponse, AiProvider,
-    AiSettings, ProviderKind,
+    analyze_image_with_fallback, analyze_with_fallback, complete_text_with_fallback,
+    propose_prompt_with_fallback, redact, AiGraphResponse, AiProvider, AiSettings, ProviderKind,
 };
 use crate::db::ids::check_uuid;
+use crate::db::model::Source;
+use crate::db::repo::runs::GenerationRun;
+use crate::db::repo::{extracts, projects, runs, sources};
+use crate::db::time::now_timestamp;
 use crate::error::AppError;
-use crate::limits::char_len;
+use crate::limits::{self, char_len};
 use crate::secrets::{CredentialSlot, SecretStore};
 use crate::state::AppState;
 
-use super::{lock_ai_settings, lock_gemini, lock_nim, lock_secrets, reject};
+use super::parse::parse;
+use super::{lock_ai_settings, lock_secrets, lock_workspace, reject, run_blocking};
 
 const KEY_MESSAGE: &str = "apiKey must be a string of 10 to 512 characters";
 
@@ -50,7 +64,7 @@ pub struct ConnectionTestResult {
     pub model: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalyzeOutcome {
     pub proposal_id: String,
@@ -59,6 +73,16 @@ pub struct AnalyzeOutcome {
     pub model: String,
     pub proposal: AiGraphResponse,
     pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiAssistResult {
+    pub action: String,
+    pub provider: String,
+    pub model: String,
+    pub text: Option<String>,
+    pub proposal: Option<AnalyzeOutcome>,
 }
 
 #[derive(Debug, Serialize)]
@@ -99,21 +123,31 @@ pub fn ai_clear_credential(
 }
 
 #[tauri::command]
-pub fn ai_test_connection(state: State<'_, AppState>) -> Result<ConnectionTestResult, String> {
-    let settings = lock_ai_settings(&state);
-    test_provider(&state, settings.primary)
-}
-
-#[tauri::command]
-pub fn ai_test_nim_connection(state: State<'_, AppState>) -> Result<ConnectionTestResult, String> {
-    test_provider(&state, ProviderKind::Nim)
-}
-
-#[tauri::command]
-pub fn ai_test_gemini_connection(
+pub async fn ai_test_connection(
     state: State<'_, AppState>,
 ) -> Result<ConnectionTestResult, String> {
-    test_provider(&state, ProviderKind::Gemini)
+    let state = state.inner().clone();
+    run_blocking(move || {
+        let primary = lock_ai_settings(&state).primary;
+        test_provider(&state, primary)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn ai_test_nim_connection(
+    state: State<'_, AppState>,
+) -> Result<ConnectionTestResult, String> {
+    let state = state.inner().clone();
+    run_blocking(move || test_provider(&state, ProviderKind::Nim)).await
+}
+
+#[tauri::command]
+pub async fn ai_test_gemini_connection(
+    state: State<'_, AppState>,
+) -> Result<ConnectionTestResult, String> {
+    let state = state.inner().clone();
+    run_blocking(move || test_provider(&state, ProviderKind::Gemini)).await
 }
 
 #[tauri::command]
@@ -128,14 +162,12 @@ pub fn ai_set_settings(
 ) -> Result<AiSettingsResponse, String> {
     let mut settings = lock_ai_settings(&state);
     apply_settings(&mut settings, request).map_err(reject)?;
-    let nim = lock_nim(&state);
-    let gemini = lock_gemini(&state);
-    nim.set_config(crate::ai::NimConfig {
+    state.nim.set_config(crate::ai::NimConfig {
         base_url: settings.nim_base_url.clone(),
         text_model: settings.nim_text_model.clone(),
         vision_model: settings.nim_vision_model.clone(),
     });
-    gemini.set_models(
+    state.gemini.set_models(
         settings.gemini_text_model.clone(),
         settings.gemini_vision_model.clone(),
     );
@@ -143,43 +175,424 @@ pub fn ai_set_settings(
 }
 
 #[tauri::command]
-#[allow(dead_code)]
-pub fn ai_analyze(state: State<'_, AppState>, request: Value) -> Result<AnalyzeOutcome, String> {
-    if request.get("sourceId").is_some() {
-        let loaded = {
-            let workspace = super::lock_workspace(&state);
-            load_ready_image(workspace.connection(), &request).map_err(reject)?
-        };
-        let secrets = lock_secrets(&state);
-        let settings = lock_ai_settings(&state);
-        let nim = lock_nim(&state);
-        let gemini = lock_gemini(&state);
-        return analyze_image(secrets.as_ref(), &settings, &nim, &gemini, loaded).map_err(reject);
-    }
-    let secrets = lock_secrets(&state);
-    let settings = lock_ai_settings(&state);
-    let nim = lock_nim(&state);
-    let gemini = lock_gemini(&state);
-    analyze_text(secrets.as_ref(), &settings, &nim, &gemini, request).map_err(reject)
+pub async fn ai_analyze(
+    state: State<'_, AppState>,
+    request: Value,
+) -> Result<AnalyzeOutcome, String> {
+    let state = state.inner().clone();
+    run_blocking(move || analyze_impl(&state, request)).await
 }
 
-fn test_provider(state: &AppState, kind: ProviderKind) -> Result<ConnectionTestResult, String> {
+#[tauri::command]
+pub async fn ai_generate(
+    state: State<'_, AppState>,
+    request: Value,
+) -> Result<AnalyzeOutcome, String> {
+    let state = state.inner().clone();
+    run_blocking(move || generate_impl(&state, request)).await
+}
+
+#[tauri::command]
+pub async fn ai_assist(
+    state: State<'_, AppState>,
+    request: Value,
+) -> Result<AiAssistResult, String> {
+    let state = state.inner().clone();
+    run_blocking(move || assist_impl(&state, request)).await
+}
+
+fn analyze_impl(state: &AppState, request: Value) -> Result<AnalyzeOutcome, AppError> {
+    if request.get("sourceId").is_some() {
+        let loaded = {
+            let workspace = lock_workspace(state);
+            load_ready_image(workspace.connection(), &request)?
+        };
+        let (settings, nim_key, gemini_key) = snapshot_ai_auth(state)?;
+        let choice = analyze_image_with_fallback(
+            &settings,
+            &state.nim,
+            &state.gemini,
+            nim_key.as_deref(),
+            gemini_key.as_deref(),
+            &loaded.source_id,
+            loaded.mime,
+            &loaded.bytes,
+        )?;
+        return Ok(AnalyzeOutcome {
+            proposal_id: uuid::Uuid::new_v4().to_string(),
+            project_id: loaded.project_id,
+            provider: choice.provider.as_str().to_string(),
+            model: choice.model,
+            proposal: choice.proposal,
+            warnings: Vec::new(),
+        });
+    }
+    let (settings, nim_key, gemini_key) = snapshot_ai_auth(state)?;
+    analyze_text_with_keys(
+        &settings,
+        &state.nim,
+        &state.gemini,
+        nim_key.as_deref(),
+        gemini_key.as_deref(),
+        request,
+    )
+}
+
+fn snapshot_ai_auth(
+    state: &AppState,
+) -> Result<(AiSettings, Option<String>, Option<String>), AppError> {
+    let settings = lock_ai_settings(state).clone();
     let secrets = lock_secrets(state);
-    let slot = slot_for(kind);
-    let api_key = secrets.api_key(slot).map_err(reject)?.ok_or_else(|| {
-        reject(AppError::unconfigured(format!(
-            "{} API key is not configured",
-            kind.as_str()
-        )))
-    })?;
-    let result = match kind {
-        ProviderKind::Nim => lock_nim(state).test_connection(&api_key),
-        ProviderKind::Gemini => lock_gemini(state).test_connection(&api_key),
+    let nim_key = secrets.api_key(CredentialSlot::Nim)?;
+    let gemini_key = secrets.api_key(CredentialSlot::Gemini)?;
+    Ok((settings, nim_key, gemini_key))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawGenerateRequest {
+    project_id: String,
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    source_ids: Vec<String>,
+    #[serde(default)]
+    focus: Option<String>,
+}
+
+pub(crate) fn generate_impl(state: &AppState, request: Value) -> Result<AnalyzeOutcome, AppError> {
+    let raw: RawGenerateRequest = parse(request)?;
+    check_uuid(&raw.project_id, "projectId")?;
+
+    if let Some(t) = &raw.text {
+        if char_len(t) > limits::MAX_EXTRACT_CHARS_PER_SOURCE {
+            return Err(AppError::validation(format!(
+                "text exceeds {} characters",
+                limits::MAX_EXTRACT_CHARS_PER_SOURCE
+            )));
+        }
+    }
+    if raw.source_ids.len() > limits::MAX_SOURCES_PER_ANALYZE {
+        return Err(AppError::validation(format!(
+            "sourceIds accepts at most {} ids",
+            limits::MAX_SOURCES_PER_ANALYZE
+        )));
+    }
+
+    let mut unique_source_ids: Vec<String> = Vec::with_capacity(raw.source_ids.len());
+    for id in &raw.source_ids {
+        check_uuid(id, "sourceIds")?;
+        if !unique_source_ids.contains(id) {
+            unique_source_ids.push(id.clone());
+        }
+    }
+
+    if let Some(f) = &raw.focus {
+        if char_len(f) > limits::FOCUS_MAX {
+            return Err(AppError::validation(format!(
+                "focus exceeds {} characters",
+                limits::FOCUS_MAX
+            )));
+        }
+    }
+
+    let typed_text = raw
+        .text
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let focus = raw
+        .focus
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+
+    if typed_text.is_none() && unique_source_ids.is_empty() {
+        return Err(AppError::validation("Provide text or at least one source"));
+    }
+
+    let (raw_chunks, images) = {
+        let workspace = lock_workspace(state);
+        let conn = workspace.connection();
+        let _project = projects::get(conn, &raw.project_id)?;
+
+        let mut chunks: Vec<TextChunk> = Vec::new();
+        let mut loaded_images: Vec<LoadedImage> = Vec::new();
+
+        if let Some(t) = &typed_text {
+            for piece in chunk_text(t, CHUNK_TARGET_CHARS) {
+                chunks.push(TextChunk {
+                    source_id: None,
+                    title: None,
+                    text: piece,
+                });
+            }
+        }
+
+        for source_id in &unique_source_ids {
+            let source = sources::get(conn, source_id)?;
+            if source.project_id != raw.project_id {
+                return Err(AppError::not_found("source is not in this project"));
+            }
+            if source.extract_status != "ready" {
+                return Err(AppError::validation(format!(
+                    "source '{}' is not ready for analysis",
+                    source.title
+                )));
+            }
+            if source.kind == "image" {
+                loaded_images.push(load_ready_image_from_row(&raw.project_id, source)?);
+            } else {
+                let extract = extracts::get_for_source(conn, source_id)?;
+                let formatted = extract
+                    .as_ref()
+                    .map(|content| format_extracted_blocks(&content.text, &content.blocks))
+                    .unwrap_or_default();
+                for piece in chunk_text(&formatted, CHUNK_TARGET_CHARS) {
+                    chunks.push(TextChunk {
+                        source_id: Some(source_id.clone()),
+                        title: Some(source.title.clone()),
+                        text: piece,
+                    });
+                }
+            }
+        }
+        (chunks, loaded_images)
     };
-    result.map_err(|err| reject(AppError::new(err.code, redact(&err.message, &api_key, 500))))?;
+
+    let (text_chunks, cap_warning) = cap_chunks(raw_chunks, MAX_GENERATE_CHUNKS);
+    if text_chunks.is_empty() && images.is_empty() {
+        return Err(AppError::validation(
+            "Selected sources contain no analyzable text or images",
+        ));
+    }
+
+    let (settings, nim_key, gemini_key) = snapshot_ai_auth(state)?;
+    let mut partials: Vec<PartialProposal> = Vec::with_capacity(text_chunks.len() + images.len());
+    let mut chosen_provider: Option<ProviderKind> = None;
+    let mut chosen_model: Option<String> = None;
+
+    let total_text_chunks = text_chunks.len();
+    for (idx, chunk) in text_chunks.iter().enumerate() {
+        let body = if let Some(title) = &chunk.title {
+            format!("Source title: {title}\n\n{}", chunk.text)
+        } else {
+            chunk.text.clone()
+        };
+        let prompt =
+            graph_prompt_with_options(&body, focus.as_deref(), Some((idx + 1, total_text_chunks)));
+        let choice = propose_prompt_with_fallback(
+            &settings,
+            &state.nim,
+            &state.gemini,
+            nim_key.as_deref(),
+            gemini_key.as_deref(),
+            &prompt,
+        )?;
+        chosen_provider = Some(choice.provider);
+        chosen_model = Some(choice.model);
+        partials.push(PartialProposal {
+            proposal: choice.proposal,
+            source_id: chunk.source_id.clone(),
+        });
+    }
+
+    for img in images {
+        let choice = analyze_image_with_fallback(
+            &settings,
+            &state.nim,
+            &state.gemini,
+            nim_key.as_deref(),
+            gemini_key.as_deref(),
+            &img.source_id,
+            img.mime,
+            &img.bytes,
+        )?;
+        if chosen_provider.is_none() {
+            chosen_provider = Some(choice.provider);
+            chosen_model = Some(choice.model);
+        }
+        partials.push(PartialProposal {
+            proposal: choice.proposal,
+            source_id: Some(img.source_id),
+        });
+    }
+
+    let mut merged = merge_proposals(partials);
+    if let Some(warning) = cap_warning {
+        push_warning(&mut merged.warnings, warning);
+    }
+
+    let proposal_id = uuid::Uuid::new_v4().to_string();
+    let provider_str = chosen_provider
+        .unwrap_or(settings.primary)
+        .as_str()
+        .to_string();
+    let model_str = chosen_model.unwrap_or_else(|| state.nim.text_model());
+
+    let request_meta = serde_json::json!({
+        "projectId": raw.project_id,
+        "sourceIds": unique_source_ids,
+        "hasText": typed_text.is_some(),
+        "focus": focus,
+    })
+    .to_string();
+    let proposal_json = serde_json::to_string(&merged.proposal)
+        .map_err(|_| AppError::invariant("failed to serialize merged proposal"))?;
+
+    {
+        let workspace = lock_workspace(state);
+        runs::insert(
+            workspace.connection(),
+            &GenerationRun {
+                id: proposal_id.clone(),
+                project_id: raw.project_id.clone(),
+                model: model_str.clone(),
+                status: "succeeded".to_string(),
+                request_json: request_meta,
+                proposal_json: Some(proposal_json),
+                error_json: None,
+                created_at: now_timestamp(),
+            },
+        )?;
+    }
+
+    Ok(AnalyzeOutcome {
+        proposal_id,
+        project_id: raw.project_id,
+        provider: provider_str,
+        model: model_str,
+        proposal: merged.proposal,
+        warnings: merged.warnings,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawAssistRequest {
+    project_id: String,
+    action: String,
+    #[serde(default)]
+    node_ids: Vec<String>,
+    #[serde(default)]
+    edge_ids: Vec<String>,
+    #[serde(default)]
+    instruction: Option<String>,
+}
+
+pub(crate) fn assist_impl(state: &AppState, request: Value) -> Result<AiAssistResult, AppError> {
+    let raw: RawAssistRequest = parse(request)?;
+    check_uuid(&raw.project_id, "projectId")?;
+    let action = AssistAction::parse(&raw.action)?;
+
+    if raw.node_ids.len() > 50 {
+        return Err(AppError::validation("nodeIds accepts at most 50 ids"));
+    }
+    if raw.edge_ids.len() > 50 {
+        return Err(AppError::validation("edgeIds accepts at most 50 ids"));
+    }
+    for id in &raw.node_ids {
+        check_uuid(id, "nodeIds")?;
+    }
+    for id in &raw.edge_ids {
+        check_uuid(id, "edgeIds")?;
+    }
+    if let Some(inst) = &raw.instruction {
+        if char_len(inst) > limits::FOCUS_MAX {
+            return Err(AppError::validation(format!(
+                "instruction exceeds {} characters",
+                limits::FOCUS_MAX
+            )));
+        }
+    }
+
+    let graph = {
+        let workspace = lock_workspace(state);
+        crate::graph::load_graph(workspace.connection(), &raw.project_id)?
+    };
+
+    let (settings, nim_key, gemini_key) = snapshot_ai_auth(state)?;
+
+    if action.is_text_action() {
+        let prompt = build_text_assist_prompt(
+            action,
+            &graph,
+            &raw.node_ids,
+            &raw.edge_ids,
+            raw.instruction.as_deref(),
+        )?;
+        let choice = complete_text_with_fallback(
+            &settings,
+            &state.nim,
+            &state.gemini,
+            nim_key.as_deref(),
+            gemini_key.as_deref(),
+            &prompt,
+        )?;
+        let max_chars = if action == AssistAction::SummarizeNode {
+            limits::NODE_SUMMARY_MAX
+        } else {
+            limits::NODE_SUMMARY_MAX * 4
+        };
+        let clipped: String = choice.text.trim().chars().take(max_chars).collect();
+        return Ok(AiAssistResult {
+            action: action.as_str().to_string(),
+            provider: choice.provider.as_str().to_string(),
+            model: choice.model,
+            text: Some(clipped),
+            proposal: None,
+        });
+    }
+
+    let prompt =
+        build_proposal_assist_prompt(action, &graph, &raw.node_ids, raw.instruction.as_deref())?;
+    let choice = propose_prompt_with_fallback(
+        &settings,
+        &state.nim,
+        &state.gemini,
+        nim_key.as_deref(),
+        gemini_key.as_deref(),
+        &prompt,
+    )?;
+    let (clean_proposal, warnings) = sanitize_assist_proposal(action, &graph, choice.proposal);
+    let provider_str = choice.provider.as_str().to_string();
+    let model_str = choice.model;
+    let outcome = AnalyzeOutcome {
+        proposal_id: uuid::Uuid::new_v4().to_string(),
+        project_id: raw.project_id,
+        provider: provider_str.clone(),
+        model: model_str.clone(),
+        proposal: clean_proposal,
+        warnings,
+    };
+
+    Ok(AiAssistResult {
+        action: action.as_str().to_string(),
+        provider: provider_str,
+        model: model_str,
+        text: None,
+        proposal: Some(outcome),
+    })
+}
+
+fn test_provider(state: &AppState, kind: ProviderKind) -> Result<ConnectionTestResult, AppError> {
+    let slot = slot_for(kind);
+    let api_key = {
+        let secrets = lock_secrets(state);
+        secrets.api_key(slot)?.ok_or_else(|| {
+            AppError::unconfigured(format!("{} API key is not configured", kind.as_str()))
+        })?
+    };
+    let result = match kind {
+        ProviderKind::Nim => state.nim.test_connection(&api_key),
+        ProviderKind::Gemini => state.gemini.test_connection(&api_key),
+    };
+    result.map_err(|err| AppError::new(err.code, redact(&err.message, &api_key, 500)))?;
     let model = match kind {
-        ProviderKind::Nim => lock_nim(state).text_model(),
-        ProviderKind::Gemini => lock_gemini(state).text_model(),
+        ProviderKind::Nim => state.nim.text_model(),
+        ProviderKind::Gemini => state.gemini.text_model(),
     };
     Ok(ConnectionTestResult {
         ok: true,
@@ -238,6 +651,7 @@ pub(crate) fn clear_credential(
     })
 }
 
+#[cfg(test)]
 pub(crate) fn analyze_text(
     store: &dyn SecretStore,
     settings: &AiSettings,
@@ -245,15 +659,33 @@ pub(crate) fn analyze_text(
     gemini: &crate::ai::GeminiProvider,
     request: Value,
 ) -> Result<AnalyzeOutcome, AppError> {
-    let text_request = parse_analyze_text(request)?;
     let nim_key = store.api_key(CredentialSlot::Nim)?;
     let gemini_key = store.api_key(CredentialSlot::Gemini)?;
-    let choice = analyze_with_fallback(
+    analyze_text_with_keys(
         settings,
         nim,
         gemini,
         nim_key.as_deref(),
         gemini_key.as_deref(),
+        request,
+    )
+}
+
+fn analyze_text_with_keys(
+    settings: &AiSettings,
+    nim: &crate::ai::NimProvider,
+    gemini: &crate::ai::GeminiProvider,
+    nim_key: Option<&str>,
+    gemini_key: Option<&str>,
+    request: Value,
+) -> Result<AnalyzeOutcome, AppError> {
+    let text_request = parse_analyze_text(request)?;
+    let choice = analyze_with_fallback(
+        settings,
+        nim,
+        gemini,
+        nim_key,
+        gemini_key,
         &text_request.text,
     )?;
     Ok(AnalyzeOutcome {
@@ -284,10 +716,14 @@ fn load_ready_image(conn: &rusqlite::Connection, request: &Value) -> Result<Load
     let raw: Raw = serde_json::from_value(request.clone())
         .map_err(|_| AppError::validation("projectId and sourceId must be UUIDs"))?;
     check_uuid(&raw.project_id, "projectId")?;
-    let source = crate::db::repo::sources::get(conn, &raw.source_id)?;
+    let source = sources::get(conn, &raw.source_id)?;
     if source.project_id != raw.project_id {
         return Err(AppError::not_found("source is not in this project"));
     }
+    load_ready_image_from_row(&raw.project_id, source)
+}
+
+fn load_ready_image_from_row(project_id: &str, source: Source) -> Result<LoadedImage, AppError> {
     if source.kind != "image" || source.extract_status != "ready" {
         return Err(AppError::validation(
             "image analysis requires a ready image source",
@@ -308,15 +744,14 @@ fn load_ready_image(conn: &rusqlite::Connection, request: &Value) -> Result<Load
         .mime()
         .ok_or_else(|| AppError::validation("file contents do not match the type"))?;
     Ok(LoadedImage {
-        project_id: raw.project_id,
+        project_id: project_id.to_string(),
         source_id: source.id,
         mime,
         bytes: file.bytes,
     })
 }
 
-/// One vision call on the primary provider, with the existing fallback.
-/// The proposal is returned and is not written to SQLite.
+#[cfg(test)]
 fn analyze_image(
     store: &dyn SecretStore,
     settings: &AiSettings,
@@ -503,6 +938,8 @@ fn slot_kind(slot: CredentialSlot) -> ProviderKind {
 mod tests {
     use super::*;
     use crate::ai::{GeminiProvider, HttpClient, HttpRequest, HttpResponse, NimProvider};
+    use crate::db::model::ConceptNode;
+    use crate::graph::{apply_and_record, GraphPatch, History};
     use crate::secrets::MemorySecretStore;
 
     const NIM_KEY: &str = "nvapi-test-key-not-real";
@@ -529,6 +966,16 @@ mod tests {
                     "fake HTTP client has no scripted response",
                 ))
             })
+        }
+    }
+
+    fn nim_envelope(text: &str) -> HttpResponse {
+        HttpResponse {
+            status: 200,
+            body: serde_json::json!({
+                "choices": [{ "message": { "content": text } }]
+            })
+            .to_string(),
         }
     }
 
@@ -674,6 +1121,186 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM generation_runs", [], |row| row.get(0))
             .unwrap();
         assert_eq!(runs, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ai_generate_merges_note_and_image_sources_and_records_run() {
+        let mut workspace = crate::db::Workspace::open_in_memory().unwrap();
+        let project = projects::create(workspace.connection(), "Gen Project").unwrap();
+        let dir = std::env::temp_dir().join(format!("weivgraph-gen-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let note = sources::create_note(
+            workspace.connection_mut(),
+            &project.id,
+            "Field Notes",
+            "Chlorophyll captures light in chloroplasts.",
+        )
+        .unwrap();
+        let img_path = dir.join("diagram.png");
+        std::fs::write(&img_path, b"\x89PNG\r\n\x1a\ndiagram").unwrap();
+        let img = sources::import_paths(
+            workspace.connection_mut(),
+            &project.id,
+            &[img_path.to_string_lossy().into_owned()],
+        )
+        .unwrap()
+        .pop()
+        .unwrap();
+
+        let store = MemorySecretStore::new();
+        store.set_api_key(CredentialSlot::Nim, NIM_KEY).unwrap();
+        let nim = NimProvider::new(Box::new(Scripted::new(vec![
+            Ok(graph_response("nim")),
+            Ok(graph_response("nim")),
+        ])));
+        let gemini = GeminiProvider::new(Box::new(Scripted::new(vec![])));
+        let state = AppState::with_providers(
+            workspace,
+            dir.clone(),
+            Box::new(store),
+            nim,
+            gemini,
+            AiSettings::default(),
+        );
+
+        let outcome = generate_impl(
+            &state,
+            serde_json::json!({
+                "projectId": project.id,
+                "text": null,
+                "sourceIds": [note.source.id, img.source.id],
+                "focus": "Cellular energy",
+            }),
+        )
+        .unwrap();
+
+        assert_eq!(outcome.project_id, project.id);
+        assert_eq!(outcome.provider, "nim");
+        // Both responses propose the same 2 labels ("Photosynthesis", "Chlorophyll") -> merged into 2 nodes with BOTH sourceIds!
+        assert_eq!(outcome.proposal.nodes.len(), 2);
+        for node in &outcome.proposal.nodes {
+            assert_eq!(
+                node.source_ids,
+                vec![note.source.id.clone(), img.source.id.clone()]
+            );
+        }
+
+        let recorded =
+            runs::list_for_project(lock_workspace(&state).connection(), &project.id).unwrap();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].id, outcome.proposal_id);
+        assert_eq!(recorded[0].status, "succeeded");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ai_assist_handles_text_summary_and_graph_expansion() {
+        let mut workspace = crate::db::Workspace::open_in_memory().unwrap();
+        let project = projects::create(workspace.connection(), "Assist Project").unwrap();
+        let node_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+        let now = now_timestamp();
+        let patch: GraphPatch = serde_json::from_value(serde_json::json!({
+            "projectId": project.id,
+            "baseRevision": 0,
+            "ops": [{
+                "op": "create_node",
+                "node": ConceptNode {
+                    id: node_id.to_string(),
+                    project_id: project.id.clone(),
+                    label: "Photosynthesis".to_string(),
+                    summary: None,
+                    kind: "concept".to_string(),
+                    props: serde_json::Map::new(),
+                    source_ids: Vec::new(),
+                    origin: "user".to_string(),
+                    created_at: now.clone(),
+                    updated_at: now,
+                }
+            }]
+        }))
+        .unwrap();
+        let mut history = History::default();
+        apply_and_record(&mut workspace, &mut history, patch).unwrap();
+
+        let dir = std::env::temp_dir().join(format!("weivgraph-assist-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = MemorySecretStore::new();
+        store.set_api_key(CredentialSlot::Nim, NIM_KEY).unwrap();
+
+        let expand_json = serde_json::json!({
+            "nodes": [{
+                "tempId": "tmp_calvin",
+                "label": "Calvin Cycle",
+                "summary": "Light-independent reactions.",
+                "kind": "concept",
+                "props": {},
+                "sourceIds": []
+            }],
+            "edges": [{
+                "tempId": "tmp_edge_1",
+                "sourceRef": node_id,
+                "targetRef": "tmp_calvin",
+                "relation": "parent_of",
+                "label": null,
+                "weight": null,
+                "props": {}
+            }],
+            "removedNodeIds": [],
+            "removedEdgeIds": [],
+            "notes": null
+        })
+        .to_string();
+
+        let nim = NimProvider::new(Box::new(Scripted::new(vec![
+            Ok(nim_envelope(
+                "Photosynthesis converts light energy into chemical energy.",
+            )),
+            Ok(nim_envelope(&expand_json)),
+        ])));
+        let gemini = GeminiProvider::new(Box::new(Scripted::new(vec![])));
+        let state = AppState::with_providers(
+            workspace,
+            dir.clone(),
+            Box::new(store),
+            nim,
+            gemini,
+            AiSettings::default(),
+        );
+
+        let sum = assist_impl(
+            &state,
+            serde_json::json!({
+                "projectId": project.id,
+                "action": "summarize_node",
+                "nodeIds": [node_id],
+                "edgeIds": [],
+                "instruction": null,
+            }),
+        )
+        .unwrap();
+        assert_eq!(sum.action, "summarize_node");
+        assert!(sum.text.unwrap().contains("converts light energy"));
+        assert!(sum.proposal.is_none());
+
+        let expanded = assist_impl(
+            &state,
+            serde_json::json!({
+                "projectId": project.id,
+                "action": "expand_node",
+                "nodeIds": [node_id],
+                "edgeIds": [],
+                "instruction": "Focus on dark reactions",
+            }),
+        )
+        .unwrap();
+        assert_eq!(expanded.action, "expand_node");
+        assert!(expanded.text.is_none());
+        let outcome = expanded.proposal.expect("expand proposal");
+        assert_eq!(outcome.proposal.nodes.len(), 1);
+        assert_eq!(outcome.proposal.edges.len(), 1);
+        assert_eq!(outcome.proposal.edges[0].source_ref, node_id);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -2,7 +2,7 @@
 
 use std::fs::File;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
@@ -171,14 +171,15 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
-fn path_string_buf(path: PathBuf) -> String {
-    path.to_string_lossy().into_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
+    use std::path::PathBuf;
+
+    fn path_string_buf(path: PathBuf) -> String {
+        path.to_string_lossy().into_owned()
+    }
 
     fn temp_file(name: &str, bytes: &[u8]) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("weivgraph-import-{}", uuid::Uuid::new_v4()));

@@ -1,7 +1,8 @@
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 
+use crate::db::ids::check_uuid;
 use crate::db::jsonutil::write_json;
-use crate::db::model::ExtractedContent;
+use crate::db::model::{ExtractBlock, ExtractedContent};
 use crate::db::time::parse_timestamp;
 use crate::error::AppError;
 use crate::limits::{self, char_len};
@@ -40,4 +41,42 @@ pub fn insert(conn: &Connection, extract: &ExtractedContent) -> Result<(), AppEr
     )
     .map_err(map_db)?;
     Ok(())
+}
+
+pub fn get_for_source(
+    conn: &Connection,
+    source_id: &str,
+) -> Result<Option<ExtractedContent>, AppError> {
+    check_uuid(source_id, "sourceId")?;
+    let row: Option<(String, String, String, String, String)> = conn
+        .query_row(
+            "SELECT id, source_id, text, blocks_json, extracted_at
+             FROM extracted_contents
+             WHERE source_id = ?1",
+            [source_id],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(map_db)?;
+
+    let Some((id, source_id, text, blocks_json, extracted_at)) = row else {
+        return Ok(None);
+    };
+    let blocks: Vec<ExtractBlock> = serde_json::from_str(&blocks_json)
+        .map_err(|_| AppError::database("blocks_json is not valid ExtractBlock[]"))?;
+    Ok(Some(ExtractedContent {
+        id,
+        source_id,
+        text,
+        blocks,
+        extracted_at,
+    }))
 }

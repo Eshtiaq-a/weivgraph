@@ -1,6 +1,7 @@
 //! NIM is the default primary. Gemini is the backup when fallback is on.
 
 use super::gemini::AiProvider;
+use super::http::redact;
 use super::parse::AiGraphResponse;
 use super::repair::fallback_eligible;
 use crate::error::AppError;
@@ -65,6 +66,13 @@ pub struct ProviderChoice {
     pub provider: ProviderKind,
     pub model: String,
     pub proposal: AiGraphResponse,
+}
+
+#[derive(Debug)]
+pub struct TextChoice {
+    pub provider: ProviderKind,
+    pub model: String,
+    pub text: String,
 }
 
 pub fn analyze_with_fallback(
@@ -148,6 +156,7 @@ fn run(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn analyze_image_with_fallback(
     settings: &AiSettings,
     nim: &dyn AiProvider,
@@ -217,6 +226,128 @@ fn run_image(
         provider: kind,
         model,
         proposal,
+    })
+}
+
+pub fn propose_prompt_with_fallback(
+    settings: &AiSettings,
+    nim: &dyn AiProvider,
+    gemini: &dyn AiProvider,
+    nim_key: Option<&str>,
+    gemini_key: Option<&str>,
+    prompt: &str,
+) -> Result<ProviderChoice, AppError> {
+    let primary = settings.primary;
+    let secondary = primary.other();
+    let primary_key = key_for(primary, nim_key, gemini_key);
+    let secondary_key = key_for(secondary, nim_key, gemini_key);
+
+    let Some(primary_key) = primary_key else {
+        let Some(secondary_key) = secondary_key else {
+            return Err(AppError::unconfigured(
+                "No NVIDIA NIM or Gemini API key is configured",
+            ));
+        };
+        return run_prompt(
+            secondary,
+            provider(secondary, nim, gemini),
+            secondary_key,
+            prompt,
+        );
+    };
+
+    match run_prompt(primary, provider(primary, nim, gemini), primary_key, prompt) {
+        Ok(choice) => Ok(choice),
+        Err(err) if settings.fallback && fallback_eligible(&err) => {
+            let Some(secondary_key) = secondary_key else {
+                return Err(err);
+            };
+            run_prompt(
+                secondary,
+                provider(secondary, nim, gemini),
+                secondary_key,
+                prompt,
+            )
+        }
+        Err(err) => Err(err),
+    }
+}
+
+fn run_prompt(
+    kind: ProviderKind,
+    provider: &dyn AiProvider,
+    api_key: &str,
+    prompt: &str,
+) -> Result<ProviderChoice, AppError> {
+    let model = provider.text_model();
+    let proposal = provider
+        .propose_graph_with_prompt(api_key, prompt)
+        .map_err(|err| AppError::new(err.code, redact(&err.message, api_key, 500)))?;
+    Ok(ProviderChoice {
+        provider: kind,
+        model,
+        proposal,
+    })
+}
+
+pub fn complete_text_with_fallback(
+    settings: &AiSettings,
+    nim: &dyn AiProvider,
+    gemini: &dyn AiProvider,
+    nim_key: Option<&str>,
+    gemini_key: Option<&str>,
+    prompt: &str,
+) -> Result<TextChoice, AppError> {
+    let primary = settings.primary;
+    let secondary = primary.other();
+    let primary_key = key_for(primary, nim_key, gemini_key);
+    let secondary_key = key_for(secondary, nim_key, gemini_key);
+
+    let Some(primary_key) = primary_key else {
+        let Some(secondary_key) = secondary_key else {
+            return Err(AppError::unconfigured(
+                "No NVIDIA NIM or Gemini API key is configured",
+            ));
+        };
+        return run_text(
+            secondary,
+            provider(secondary, nim, gemini),
+            secondary_key,
+            prompt,
+        );
+    };
+
+    match run_text(primary, provider(primary, nim, gemini), primary_key, prompt) {
+        Ok(choice) => Ok(choice),
+        Err(err) if settings.fallback && fallback_eligible(&err) => {
+            let Some(secondary_key) = secondary_key else {
+                return Err(err);
+            };
+            run_text(
+                secondary,
+                provider(secondary, nim, gemini),
+                secondary_key,
+                prompt,
+            )
+        }
+        Err(err) => Err(err),
+    }
+}
+
+fn run_text(
+    kind: ProviderKind,
+    provider: &dyn AiProvider,
+    api_key: &str,
+    prompt: &str,
+) -> Result<TextChoice, AppError> {
+    let model = provider.text_model();
+    let text = provider
+        .complete_text(api_key, prompt)
+        .map_err(|err| AppError::new(err.code, redact(&err.message, api_key, 500)))?;
+    Ok(TextChoice {
+        provider: kind,
+        model,
+        text,
     })
 }
 

@@ -1,7 +1,6 @@
-//! Fixed prompts for `gemini-2.5-flash`. The model must return `AiGraphResponse` JSON.
+//! Prompts for NIM and Gemini. Proposal prompts must return `AiGraphResponse` JSON.
 
-const GRAPH_INSTRUCTIONS: &str = "\
-Convert the source text into one JSON object for a knowledge graph proposal.
+pub const GRAPH_SCHEMA_RULES: &str = "\
 Return JSON only. No markdown.
 The object has nodes, edges, removedNodeIds, removedEdgeIds, and notes.
 Each node has tempId, label, summary, kind, props, and sourceIds.
@@ -14,15 +13,33 @@ Rules:
 - At most 200 nodes and 400 edges.
 - Do not include position, id, projectId, origin, or any React Flow field.
 - Node labels are non-empty and at most 200 characters.
-- summary, label on an edge, weight, and notes may be null.
-
-Source text:
----
-";
+- summary, label on an edge, weight, and notes may be null.";
 
 pub fn graph_prompt(source_text: &str) -> String {
-    let mut prompt = String::with_capacity(GRAPH_INSTRUCTIONS.len() + source_text.len() + 5);
-    prompt.push_str(GRAPH_INSTRUCTIONS);
+    graph_prompt_with_options(source_text, None, None)
+}
+
+pub fn graph_prompt_with_options(
+    source_text: &str,
+    focus: Option<&str>,
+    chunk_info: Option<(usize, usize)>,
+) -> String {
+    let mut prompt = String::with_capacity(GRAPH_SCHEMA_RULES.len() + source_text.len() + 256);
+    prompt
+        .push_str("Convert the source text into one JSON object for a knowledge graph proposal.\n");
+    prompt.push_str(GRAPH_SCHEMA_RULES);
+    prompt.push('\n');
+    if let Some((part, total)) = chunk_info {
+        if total > 1 {
+            prompt.push_str(&format!(
+                "\nChunk context: part {part} of {total}. Extract the concepts and relationships in this segment."
+            ));
+        }
+    }
+    if let Some(focus_text) = focus.map(str::trim).filter(|s| !s.is_empty()) {
+        prompt.push_str(&format!("\nFocus instruction: {focus_text}"));
+    }
+    prompt.push_str("\n\nSource text:\n---\n");
     prompt.push_str(source_text);
     prompt.push_str("\n---\n");
     prompt
@@ -30,7 +47,8 @@ pub fn graph_prompt(source_text: &str) -> String {
 
 pub fn image_graph_prompt(source_id: &str) -> String {
     format!(
-        "{GRAPH_INSTRUCTIONS}\
+        "Convert the source image into one JSON object for a knowledge graph proposal.\n\
+         {GRAPH_SCHEMA_RULES}\n\
          The source is the attached image.\n\
          Set every node sourceIds to [\"{source_id}\"].\n\
          ---\n\
@@ -60,6 +78,18 @@ mod tests {
         assert!(prompt.contains("Do not include position"));
         assert!(!prompt.to_ascii_lowercase().contains("openai"));
         assert!(!prompt.to_ascii_lowercase().contains("gpt-"));
+    }
+
+    #[test]
+    fn prompt_with_options_includes_focus_and_chunk_indicator() {
+        let prompt = graph_prompt_with_options(
+            "Mitochondria generate ATP.",
+            Some("Focus on cellular respiration"),
+            Some((2, 5)),
+        );
+        assert!(prompt.contains("part 2 of 5"));
+        assert!(prompt.contains("Focus instruction: Focus on cellular respiration"));
+        assert!(prompt.contains("Mitochondria generate ATP."));
     }
 
     #[test]
