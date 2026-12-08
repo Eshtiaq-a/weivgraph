@@ -40,6 +40,9 @@ impl Default for NimConfig {
 }
 
 pub trait AiProvider: Send + Sync {
+    fn text_model(&self) -> String {
+        DEFAULT_TEXT_MODEL.to_string()
+    }
     fn test_connection(&self, api_key: &str) -> Result<(), AppError>;
     fn propose_graph(&self, api_key: &str, source_text: &str) -> Result<AiGraphResponse, AppError>;
 }
@@ -82,6 +85,10 @@ pub fn production_provider() -> NimProvider {
 }
 
 impl AiProvider for NimProvider {
+    fn text_model(&self) -> String {
+        self.config().text_model
+    }
+
     fn test_connection(&self, api_key: &str) -> Result<(), AppError> {
         require_key(api_key)?;
         let base = self.config().base_url;
@@ -558,6 +565,7 @@ mod tests {
         let config = provider.config();
         assert_eq!(config.base_url, DEFAULT_BASE_URL);
         assert_eq!(config.text_model, DEFAULT_TEXT_MODEL);
+        assert_eq!(provider.text_model(), DEFAULT_TEXT_MODEL);
         assert_eq!(config.vision_model, DEFAULT_VISION_MODEL);
     }
 }
