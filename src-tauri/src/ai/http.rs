@@ -43,10 +43,7 @@ impl HttpClient for UreqClient {
         let call = self
             .agent
             .request(request.method, &request.url)
-            .set(
-                AUTHORIZATION_HEADER,
-                &format!("Bearer {}", request.api_key),
-            );
+            .set(AUTHORIZATION_HEADER, &format!("Bearer {}", request.api_key));
         let result = if let Some(body) = &request.body {
             call.send_bytes(body)
         } else {
