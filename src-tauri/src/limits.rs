@@ -19,6 +19,10 @@ pub const MAX_EXTRACT_CHARS_PER_SOURCE: usize = 200_000;
 /// `projectSnapshotSchema` caps sources at `maxSourcesPerAnalyze * 20`.
 pub const MAX_SOURCES_PER_PROJECT: usize = 400;
 pub const MAX_PATCH_OPS: usize = 500;
+pub const MAX_PROPOSAL_NODES: usize = 200;
+pub const MAX_PROPOSAL_EDGES: usize = 400;
+pub const MAX_ANALYZE_CONTEXT_CHARS: usize = 100_000;
+pub const AI_NOTES_MAX: usize = 2_000;
 
 pub const DEFAULT_VIEW: &str = "knowledge_graph";
 pub const HIERARCHY_RELATION: &str = "parent_of";

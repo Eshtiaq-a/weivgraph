@@ -10,17 +10,22 @@ import {
 } from "@/domain/project";
 import type { Project, ProjectSnapshot, ProjectSummary, Source } from "@/domain/project";
 import type { AppInfo } from "@/types/ipc";
-import { analyzeRequestSchema, analyzeResultSchema } from "@/contracts/ai";
-import type { AnalyzeRequest, AnalyzeResult } from "@/contracts/ai";
+import {
+  analyzeRequestSchema,
+  analyzeResultSchema,
+  aiProviderSchema,
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_NIM_TEXT_MODEL,
+} from "@/contracts/ai";
+import type { AnalyzeResult } from "@/contracts/ai";
 import { exportRequestSchema, exportResultSchema } from "@/contracts/export";
 import type { ExportRequest, ExportResult } from "@/contracts/export";
 import { ingestionResultSchema } from "@/contracts/ingestion";
 import type { IngestionResult } from "@/contracts/ingestion";
 
 /**
- * Tauri command catalog. Only `get_app_info` is registered in Rust today.
- * Other commands are the contract feature agents implement. Do not invent
- * alternate names or payload fields.
+ * Tauri command catalog. `IMPLEMENTED_COMMANDS` is what Rust registers.
+ * Do not invent alternate names or payload fields.
  *
  * Failures reject with `JSON.stringify(AppError)` from `src/contracts/errors.ts`.
  * `ai_set_credential.apiKey` crosses IPC once and must not be stored, logged, or echoed.
@@ -45,6 +50,11 @@ export const TAURI_COMMANDS = {
   aiCredentialsStatus: "ai_credentials_status",
   aiSetCredential: "ai_set_credential",
   aiClearCredential: "ai_clear_credential",
+  aiTestConnection: "ai_test_connection",
+  aiTestNimConnection: "ai_test_nim_connection",
+  aiTestGeminiConnection: "ai_test_gemini_connection",
+  aiGetSettings: "ai_get_settings",
+  aiSetSettings: "ai_set_settings",
   aiAnalyze: "ai_analyze",
   aiApplyProposal: "ai_apply_proposal",
   aiDiscardProposal: "ai_discard_proposal",
@@ -69,6 +79,15 @@ export const IMPLEMENTED_COMMANDS = [
   "source_create_note",
   "source_list",
   "source_delete",
+  "ai_credentials_status",
+  "ai_set_credential",
+  "ai_clear_credential",
+  "ai_test_connection",
+  "ai_test_nim_connection",
+  "ai_test_gemini_connection",
+  "ai_get_settings",
+  "ai_set_settings",
+  "ai_analyze",
 ] as const satisfies readonly TauriCommandName[];
 
 export const projectIdRequestSchema = z.object({ projectId: z.string().uuid() }).strict();
@@ -112,10 +131,6 @@ export const sourceImportRequestSchema = z
   })
   .strict();
 
-export const aiSetCredentialRequestSchema = z
-  .object({ apiKey: z.string().min(10).max(512) })
-  .strict();
-
 export const aiApplyProposalRequestSchema = z
   .object({
     projectId: z.string().uuid(),
@@ -130,18 +145,73 @@ export const aiDiscardProposalRequestSchema = z
 export const deletedResultSchema = z.object({ deleted: z.literal(true) }).strict();
 export const discardedResultSchema = z.object({ discarded: z.literal(true) }).strict();
 
-export const credentialsStatusSchema = z
+export const keyStatusSchema = z
   .object({
     configured: z.boolean(),
-    provider: z.literal("gemini"),
+    keySuffix: z.string().length(4).nullable(),
+  })
+  .strict();
+
+export const credentialsStatusSchema = z
+  .object({
+    primary: aiProviderSchema,
+    fallback: z.boolean(),
+    nim: keyStatusSchema,
+    gemini: keyStatusSchema,
   })
   .strict();
 
 export const credentialSetResultSchema = z
-  .object({ configured: z.literal(true) })
+  .object({ configured: z.literal(true), provider: aiProviderSchema })
   .strict();
 export const credentialClearedResultSchema = z
-  .object({ configured: z.literal(false) })
+  .object({ configured: z.literal(false), provider: aiProviderSchema })
+  .strict();
+
+export const aiSetCredentialRequestSchema = z
+  .object({
+    provider: aiProviderSchema,
+    apiKey: z.string().min(10).max(512),
+  })
+  .strict();
+
+export const aiClearCredentialRequestSchema = z
+  .object({ provider: aiProviderSchema })
+  .strict();
+
+export const connectionTestResultSchema = z
+  .object({
+    ok: z.literal(true),
+    provider: aiProviderSchema,
+    model: z.union([z.literal(DEFAULT_NIM_TEXT_MODEL), z.literal(DEFAULT_GEMINI_MODEL)]),
+  })
+  .strict();
+
+export const aiSettingsSchema = z
+  .object({
+    primary: aiProviderSchema,
+    fallback: z.boolean(),
+    nimBaseUrl: z.string().min(1).max(2_048),
+    nimTextModel: z.string().min(1).max(200),
+    nimVisionModel: z.string().min(1).max(200),
+    geminiTextModel: z.string().min(1).max(200),
+    geminiVisionModel: z.string().min(1).max(200),
+  })
+  .strict();
+
+export const aiSetSettingsRequestSchema = aiSettingsSchema
+  .partial()
+  .strict()
+  .refine((patch) => Object.keys(patch).length > 0, {
+    message: "settings patch is empty",
+  });
+
+/** Plain-text analyze. Source-id packing stays on `analyzeRequestSchema`. */
+export const analyzeTextRequestSchema = z
+  .object({
+    projectId: z.string().uuid(),
+    text: z.string().trim().min(1).max(LIMITS.maxAnalyzeContextChars),
+  })
   .strict();
 
 export const projectResponseSchema = projectSchema;
@@ -215,10 +285,33 @@ export interface CommandMap {
     response: z.infer<typeof credentialSetResultSchema>;
   };
   ai_clear_credential: {
-    request: Record<string, never>;
+    request: z.infer<typeof aiClearCredentialRequestSchema>;
     response: z.infer<typeof credentialClearedResultSchema>;
   };
-  ai_analyze: { request: AnalyzeRequest; response: AnalyzeResult };
+  ai_test_connection: {
+    request: Record<string, never>;
+    response: z.infer<typeof connectionTestResultSchema>;
+  };
+  ai_test_nim_connection: {
+    request: Record<string, never>;
+    response: z.infer<typeof connectionTestResultSchema>;
+  };
+  ai_test_gemini_connection: {
+    request: Record<string, never>;
+    response: z.infer<typeof connectionTestResultSchema>;
+  };
+  ai_get_settings: {
+    request: Record<string, never>;
+    response: z.infer<typeof aiSettingsSchema>;
+  };
+  ai_set_settings: {
+    request: z.infer<typeof aiSetSettingsRequestSchema>;
+    response: z.infer<typeof aiSettingsSchema>;
+  };
+  ai_analyze: {
+    request: z.infer<typeof analyzeTextRequestSchema>;
+    response: AnalyzeResult;
+  };
   ai_apply_proposal: {
     request: z.infer<typeof aiApplyProposalRequestSchema>;
     response: z.infer<typeof graphResultSchema>;

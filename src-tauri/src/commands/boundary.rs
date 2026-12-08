@@ -1,11 +1,9 @@
-//! Commands named by `src/contracts/commands.ts` that this change does not register.
+//! Commands named by `src/contracts/commands.ts` that this crate does not register.
 //!
-//! `ai_set_credential` receives an API key on the IPC boundary in a later change.
-//! This crate must not write that key to SQLite, logs, or an error message, and it
-//! does not call Gemini or the macOS Keychain. `ai_analyze`, `ai_apply_proposal`,
-//! and `ai_discard_proposal` stay unregistered until that HTTP work exists.
-//! `source_import` and `export_project` need filesystem ingress and are also deferred.
-//! There is no settings command: `projects.default_view` is the persisted setting.
+//! `ai_set_credential` accepts an API key once. The key is not written to SQLite,
+//! logs, or an error message. `ai_analyze` accepts plain text and returns a
+//! validated proposal. `ai_apply_proposal` and `ai_discard_proposal` stay
+//! unregistered. `source_import` and `export_project` need filesystem ingress.
 
 /// Invoke names registered in `lib.rs`.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -24,15 +22,20 @@ pub const REGISTERED_COMMANDS: &[&str] = &[
     "source_create_note",
     "source_list",
     "source_delete",
+    "ai_credentials_status",
+    "ai_set_credential",
+    "ai_clear_credential",
+    "ai_test_connection",
+    "ai_test_nim_connection",
+    "ai_test_gemini_connection",
+    "ai_get_settings",
+    "ai_set_settings",
+    "ai_analyze",
 ];
 
 #[cfg_attr(not(test), allow(dead_code))]
 pub const DEFERRED_COMMANDS: &[&str] = &[
     "source_import",
-    "ai_credentials_status",
-    "ai_set_credential",
-    "ai_clear_credential",
-    "ai_analyze",
     "ai_apply_proposal",
     "ai_discard_proposal",
     "export_project",
@@ -43,15 +46,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn credential_commands_stay_unregistered() {
+    fn analyze_is_registered_and_apply_stays_deferred() {
+        for name in [
+            "ai_credentials_status",
+            "ai_set_credential",
+            "ai_clear_credential",
+            "ai_test_connection",
+            "ai_test_nim_connection",
+            "ai_test_gemini_connection",
+            "ai_get_settings",
+            "ai_set_settings",
+            "ai_analyze",
+        ] {
+            assert!(REGISTERED_COMMANDS.contains(&name), "{name} is registered");
+        }
         for name in DEFERRED_COMMANDS {
             assert!(
                 !REGISTERED_COMMANDS.contains(name),
-                "{name} must not be registered in this change"
+                "{name} must stay unregistered"
             );
         }
-        assert!(DEFERRED_COMMANDS.contains(&"ai_set_credential"));
-        assert!(DEFERRED_COMMANDS.contains(&"ai_credentials_status"));
-        assert!(DEFERRED_COMMANDS.contains(&"ai_clear_credential"));
+        assert!(DEFERRED_COMMANDS.contains(&"ai_apply_proposal"));
     }
 }
