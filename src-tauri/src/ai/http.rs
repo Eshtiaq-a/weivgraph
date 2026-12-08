@@ -1,11 +1,11 @@
-//! Blocking HTTPS client for Gemini. The API key travels in a header, never the URL.
+//! Blocking HTTP client for NVIDIA NIM. The API key is a Bearer token, never part of the URL.
 
 use std::time::Duration;
 
 use crate::error::AppError;
 use crate::limits::char_len;
 
-pub const API_KEY_HEADER: &str = "x-goog-api-key";
+pub const AUTHORIZATION_HEADER: &str = "Authorization";
 
 pub struct HttpRequest {
     pub method: &'static str,
@@ -43,7 +43,10 @@ impl HttpClient for UreqClient {
         let call = self
             .agent
             .request(request.method, &request.url)
-            .set(API_KEY_HEADER, &request.api_key);
+            .set(
+                AUTHORIZATION_HEADER,
+                &format!("Bearer {}", request.api_key),
+            );
         let result = if let Some(body) = &request.body {
             call.send_bytes(body)
         } else {
@@ -69,11 +72,28 @@ fn read_response(response: ureq::Response) -> Result<HttpResponse, AppError> {
     let status = response.status();
     let body = response
         .into_string()
-        .map_err(|_| AppError::network("Gemini response was not valid text"))?;
+        .map_err(|_| AppError::network("NIM response was not valid text"))?;
     if body.len() > 1_000_000 {
-        return Err(AppError::provider("Gemini response exceeded 1MB"));
+        return Err(AppError::provider("NIM response exceeded 1MB"));
     }
     Ok(HttpResponse { status, body })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bearer_token_is_redacted_and_not_a_query_string() {
+        let key = "nvapi-test-key-not-real";
+        let value = format!("Bearer {key}");
+        assert_eq!(AUTHORIZATION_HEADER, "Authorization");
+        assert!(value.starts_with("Bearer "));
+        assert!(!value.contains('?'));
+        let redacted = redact(&value, key, 100);
+        assert!(!redacted.contains(key));
+        assert!(redacted.contains("[redacted]"));
+    }
 }
 
 pub fn redact(message: &str, secret: &str, max_chars: usize) -> String {
