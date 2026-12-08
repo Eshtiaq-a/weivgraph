@@ -86,7 +86,12 @@ pub fn analyze_with_fallback(
                 "No NVIDIA NIM or Gemini API key is configured",
             ));
         };
-        return run(secondary, provider(secondary, nim, gemini), secondary_key, text);
+        return run(
+            secondary,
+            provider(secondary, nim, gemini),
+            secondary_key,
+            text,
+        );
     };
 
     match run(primary, provider(primary, nim, gemini), primary_key, text) {
@@ -95,7 +100,12 @@ pub fn analyze_with_fallback(
             let Some(secondary_key) = secondary_key else {
                 return Err(err);
             };
-            run(secondary, provider(secondary, nim, gemini), secondary_key, text)
+            run(
+                secondary,
+                provider(secondary, nim, gemini),
+                secondary_key,
+                text,
+            )
         }
         Err(err) => Err(err),
     }
@@ -171,7 +181,9 @@ mod tests {
             assert!(!request.url.contains(&request.api_key));
             *self.calls.lock().unwrap() += 1;
             self.responses.lock().unwrap().pop().unwrap_or_else(|| {
-                Err(AppError::network("fake HTTP client has no scripted response"))
+                Err(AppError::network(
+                    "fake HTTP client has no scripted response",
+                ))
             })
         }
     }

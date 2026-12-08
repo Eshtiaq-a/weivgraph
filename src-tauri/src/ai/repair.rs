@@ -127,7 +127,10 @@ mod tests {
         assert!(fallback_eligible(&AppError::validation(
             "NIM returned a graph that failed validation after one repair attempt: bad"
         )));
-        assert!(status_error("NIM", 503).unwrap().message.contains("status 503"));
+        assert!(status_error("NIM", 503)
+            .unwrap()
+            .message
+            .contains("status 503"));
         assert!(status_error("NIM", 200).is_none());
     }
 
@@ -139,19 +142,20 @@ mod tests {
         ))
         .unwrap();
         let mut calls = 0;
-        let graph = propose_with_one_repair("nvapi-test-key-not-real", "Plants.", "NIM", |prompt| {
-            calls += 1;
-            assert!(!prompt.contains("nvapi-test-key-not-real"));
-            if calls == 1 {
-                Ok(ModelStep::Repairable {
-                    rejected: "not json".to_string(),
-                    reason: "bad json".to_string(),
-                })
-            } else {
-                Ok(ModelStep::Text(fixture.clone()))
-            }
-        })
-        .unwrap();
+        let graph =
+            propose_with_one_repair("nvapi-test-key-not-real", "Plants.", "NIM", |prompt| {
+                calls += 1;
+                assert!(!prompt.contains("nvapi-test-key-not-real"));
+                if calls == 1 {
+                    Ok(ModelStep::Repairable {
+                        rejected: "not json".to_string(),
+                        reason: "bad json".to_string(),
+                    })
+                } else {
+                    Ok(ModelStep::Text(fixture.clone()))
+                }
+            })
+            .unwrap();
         assert_eq!(calls, 2);
         assert_eq!(graph.nodes.len(), 2);
     }

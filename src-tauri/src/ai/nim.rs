@@ -207,12 +207,11 @@ mod tests {
                 .unwrap_or_default();
             assert!(!request.url.contains(&request.api_key));
             assert!(!body.contains(&request.api_key));
-            self.calls
-                .lock()
-                .unwrap()
-                .push((request.url.clone(), body));
+            self.calls.lock().unwrap().push((request.url.clone(), body));
             self.responses.lock().unwrap().pop().unwrap_or_else(|| {
-                Err(AppError::network("fake HTTP client has no scripted response"))
+                Err(AppError::network(
+                    "fake HTTP client has no scripted response",
+                ))
             })
         }
     }
@@ -250,15 +249,15 @@ mod tests {
         assert!(body.contains("guided_json"));
         assert!(body.contains(DEFAULT_TEXT_MODEL));
         assert!(!body.contains(FAKE_KEY));
-        assert_eq!(NimProvider::production().config().base_url, DEFAULT_BASE_URL);
+        assert_eq!(
+            NimProvider::production().config().base_url,
+            DEFAULT_BASE_URL
+        );
     }
 
     #[test]
     fn repairs_once() {
-        let http = ScriptedHttp::new(vec![
-            Ok(envelope("not json")),
-            Ok(envelope(&fixture())),
-        ]);
+        let http = ScriptedHttp::new(vec![Ok(envelope("not json")), Ok(envelope(&fixture()))]);
         let provider = NimProvider::new(Box::new(http));
         let graph = provider.propose_graph(FAKE_KEY, "Photosynthesis.").unwrap();
         assert_eq!(graph.nodes.len(), 2);
