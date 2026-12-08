@@ -3,25 +3,24 @@ import { LIMITS } from "@/domain/limits";
 import { nodeKindSchema, propsSchema, relationKindSchema } from "@/domain/graph";
 
 /**
- * Gemini request and response contract.
+ * NIM and Gemini request and response contract.
  * The model returns `AiGraphResponse` only. The host wraps a validated proposal
- * in `AnalyzeResult`. No OpenAI shapes belong here.
+ * in `AnalyzeResult`. There is no OpenAI client.
  */
 
-export const AI_PROVIDER = "gemini" as const;
+export const AI_PROVIDERS = ["nim", "gemini"] as const;
+export const aiProviderSchema = z.enum(AI_PROVIDERS);
+export type AiProviderId = z.infer<typeof aiProviderSchema>;
 
-/** Change the model only here and in the matching Rust constant, together. */
+/** Primary provider. Gemini is the backup. */
+export const AI_PROVIDER = "nim" as const;
+
+/** Change these only together with the matching Rust constants. */
+export const DEFAULT_NIM_BASE_URL = "https://integrate.api.nvidia.com/v1";
+export const DEFAULT_NIM_TEXT_MODEL = "nvidia/nemotron-3-super-120b-a12b";
+export const DEFAULT_NIM_VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-
-/** NIM text and vision models. Gemini multimodal is the image backup. */
-export const DEFAULT_TEXT_MODEL = "nvidia/nemotron-3-super-120b-a12b";
-export const DEFAULT_VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
-
-export const ANALYZE_MODELS = [
-  DEFAULT_TEXT_MODEL,
-  DEFAULT_VISION_MODEL,
-  DEFAULT_GEMINI_MODEL,
-] as const;
+export const DEFAULT_GEMINI_VISION_MODEL = "gemini-2.5-flash";
 
 export const tempIdSchema = z.string().regex(/^tmp_[A-Za-z0-9_-]{1,64}$/);
 export const entityRefSchema = z.union([tempIdSchema, z.string().uuid()]);
@@ -174,7 +173,14 @@ export const analyzeResultSchema = z
   .object({
     proposalId: z.string().uuid(),
     projectId: z.string().uuid(),
-    model: z.enum(ANALYZE_MODELS),
+    provider: aiProviderSchema,
+    model: z
+      .string()
+      .min(1)
+      .max(200)
+      .refine((id) => !id.startsWith("gpt-") && !id.startsWith("openai/"), {
+        message: "OpenAI models are not used",
+      }),
     proposal: aiGraphResponseSchema,
     warnings: z
       .array(z.string().max(LIMITS.warningMax))

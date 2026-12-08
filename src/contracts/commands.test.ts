@@ -35,6 +35,10 @@ describe("Tauri command catalog", () => {
       "ai_set_credential",
       "ai_clear_credential",
       "ai_test_connection",
+      "ai_test_nim_connection",
+      "ai_test_gemini_connection",
+      "ai_get_settings",
+      "ai_set_settings",
       "ai_analyze",
     ]);
     for (const name of IMPLEMENTED_COMMANDS) {
@@ -42,14 +46,29 @@ describe("Tauri command catalog", () => {
     }
   });
 
-  it("rejects an API key on the connection test result", () => {
-    const result = connectionTestResultSchema.safeParse({
-      ok: true,
-      provider: "gemini",
-      model: "gemini-2.5-flash",
-      apiKey: "test-gemini-key-not-real",
-    });
-    expect(result.success).toBe(false);
+  it("accepts a NIM or Gemini connection result and rejects an API key", () => {
+    expect(
+      connectionTestResultSchema.safeParse({
+        ok: true,
+        provider: "nim",
+        model: "nvidia/nemotron-3-super-120b-a12b",
+      }).success,
+    ).toBe(true);
+    expect(
+      connectionTestResultSchema.safeParse({
+        ok: true,
+        provider: "gemini",
+        model: "gemini-2.5-flash",
+      }).success,
+    ).toBe(true);
+    expect(
+      connectionTestResultSchema.safeParse({
+        ok: true,
+        provider: "gemini",
+        model: "gemini-2.5-flash",
+        apiKey: "test-gemini-key-not-real",
+      }).success,
+    ).toBe(false);
   });
 
   it("accepts plain text for analyze and rejects an API key on the graph", () => {
@@ -90,6 +109,7 @@ describe("Tauri command catalog", () => {
     const result = {
       proposalId: "22222222-2222-4222-8222-222222222222",
       projectId: "11111111-1111-4111-8111-111111111111",
+      provider: "gemini",
       model: "gemini-2.5-flash",
       proposal,
       warnings: [],

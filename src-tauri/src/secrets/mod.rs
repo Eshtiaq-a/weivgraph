@@ -1,8 +1,8 @@
-//! Gemini API key storage.
+//! NIM and Gemini API key storage.
 //!
-//! macOS writes the login Keychain. Other platforms return `unsupported`.
+//! macOS writes two login-Keychain items. Other platforms return `unsupported`.
 //! There is no file, Secret Service, or environment-variable store.
-//! The key must not be logged, returned to the webview, or written to SQLite.
+//! Keys must not be logged, returned to the webview, or written to SQLite.
 
 #[cfg(test)]
 mod memory;
@@ -15,16 +15,31 @@ mod keychain;
 
 use crate::error::AppError;
 
-/// Generic-password item on the macOS login Keychain.
+/// Generic-password items on the macOS login Keychain.
 pub const KEYCHAIN_SERVICE: &str = "weivgraph";
-pub const KEYCHAIN_ACCOUNT: &str = "gemini-api-key";
+pub const NIM_KEYCHAIN_ACCOUNT: &str = "nim-api-key";
+pub const GEMINI_KEYCHAIN_ACCOUNT: &str = "gemini-api-key";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialSlot {
+    Nim,
+    Gemini,
+}
+
+impl CredentialSlot {
+    pub fn account(self) -> &'static str {
+        match self {
+            Self::Nim => NIM_KEYCHAIN_ACCOUNT,
+            Self::Gemini => GEMINI_KEYCHAIN_ACCOUNT,
+        }
+    }
+}
 
 pub trait SecretStore: Send + Sync {
-    fn is_configured(&self) -> Result<bool, AppError>;
-    fn set_api_key(&self, api_key: &str) -> Result<(), AppError>;
-    fn clear_api_key(&self) -> Result<(), AppError>;
+    fn set_api_key(&self, slot: CredentialSlot, api_key: &str) -> Result<(), AppError>;
+    fn clear_api_key(&self, slot: CredentialSlot) -> Result<(), AppError>;
     /// Host-only read. Callers must not log, serialize, or return this value.
-    fn api_key(&self) -> Result<Option<String>, AppError>;
+    fn api_key(&self, slot: CredentialSlot) -> Result<Option<String>, AppError>;
 }
 
 #[cfg(target_os = "macos")]
@@ -44,25 +59,23 @@ pub struct UnsupportedSecretStore;
 #[cfg(not(target_os = "macos"))]
 fn unsupported() -> AppError {
     AppError::unsupported(format!(
-        "Gemini API keys are stored in the macOS Keychain (service {KEYCHAIN_SERVICE}, account {KEYCHAIN_ACCOUNT}). This platform cannot store them."
+        "NIM and Gemini API keys are stored in the macOS Keychain (service {KEYCHAIN_SERVICE}, accounts {} and {}). This platform cannot store them.",
+        CredentialSlot::Nim.account(),
+        CredentialSlot::Gemini.account()
     ))
 }
 
 #[cfg(not(target_os = "macos"))]
 impl SecretStore for UnsupportedSecretStore {
-    fn is_configured(&self) -> Result<bool, AppError> {
+    fn set_api_key(&self, _slot: CredentialSlot, _api_key: &str) -> Result<(), AppError> {
         Err(unsupported())
     }
 
-    fn set_api_key(&self, _api_key: &str) -> Result<(), AppError> {
+    fn clear_api_key(&self, _slot: CredentialSlot) -> Result<(), AppError> {
         Err(unsupported())
     }
 
-    fn clear_api_key(&self) -> Result<(), AppError> {
-        Err(unsupported())
-    }
-
-    fn api_key(&self) -> Result<Option<String>, AppError> {
+    fn api_key(&self, _slot: CredentialSlot) -> Result<Option<String>, AppError> {
         Err(unsupported())
     }
 }
@@ -74,27 +87,32 @@ mod tests {
     const FAKE_KEY: &str = "test-gemini-key-not-real";
 
     #[test]
-    fn memory_store_round_trips_without_debug_leaking_the_key() {
+    fn memory_store_keeps_nim_and_gemini_keys_apart() {
         let store = memory::MemorySecretStore::new();
-        assert!(!store.is_configured().unwrap());
-        assert!(store.api_key().unwrap().is_none());
-        store.clear_api_key().unwrap();
+        assert!(store.api_key(CredentialSlot::Nim).unwrap().is_none());
+        assert!(store.api_key(CredentialSlot::Gemini).unwrap().is_none());
+        store.clear_api_key(CredentialSlot::Gemini).unwrap();
 
-        store.set_api_key(FAKE_KEY).unwrap();
-        assert!(store.is_configured().unwrap());
-        assert_eq!(store.api_key().unwrap().as_deref(), Some(FAKE_KEY));
-        store.set_api_key("replacement-gemini-key-01").unwrap();
+        store.set_api_key(CredentialSlot::Gemini, FAKE_KEY).unwrap();
+        store
+            .set_api_key(CredentialSlot::Nim, "nvapi-test-key-not-real")
+            .unwrap();
         assert_eq!(
-            store.api_key().unwrap().as_deref(),
-            Some("replacement-gemini-key-01")
+            store.api_key(CredentialSlot::Gemini).unwrap().as_deref(),
+            Some(FAKE_KEY)
+        );
+        assert_eq!(
+            store.api_key(CredentialSlot::Nim).unwrap().as_deref(),
+            Some("nvapi-test-key-not-real")
         );
 
         let rendered = format!("{store:?}");
         assert!(!rendered.contains(FAKE_KEY));
-        assert!(!rendered.contains("replacement-gemini-key-01"));
+        assert!(!rendered.contains("nvapi-test-key-not-real"));
 
-        store.clear_api_key().unwrap();
-        assert!(!store.is_configured().unwrap());
+        store.clear_api_key(CredentialSlot::Gemini).unwrap();
+        assert!(store.api_key(CredentialSlot::Gemini).unwrap().is_none());
+        assert!(store.api_key(CredentialSlot::Nim).unwrap().is_some());
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -102,10 +120,11 @@ mod tests {
     fn platform_store_returns_unsupported_without_the_key() {
         let store = platform_store();
         for err in [
-            store.is_configured().unwrap_err(),
-            store.set_api_key(FAKE_KEY).unwrap_err(),
-            store.clear_api_key().unwrap_err(),
-            store.api_key().unwrap_err(),
+            store
+                .set_api_key(CredentialSlot::Nim, FAKE_KEY)
+                .unwrap_err(),
+            store.clear_api_key(CredentialSlot::Gemini).unwrap_err(),
+            store.api_key(CredentialSlot::Nim).unwrap_err(),
         ] {
             assert_eq!(err.code, crate::error::AppErrorCode::Unsupported);
             assert!(err.message.contains("macOS Keychain"));

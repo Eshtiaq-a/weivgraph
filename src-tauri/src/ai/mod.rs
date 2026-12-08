@@ -3,15 +3,18 @@
 
 mod gemini;
 mod http;
+mod image;
+mod nim;
 mod parse;
 mod prompt;
+mod repair;
+mod router;
 
-#[allow(unused_imports)] // used by the analyze command tests
-pub(crate) use gemini::GeminiProvider;
-pub(crate) use gemini::{
-    production_provider, AiProvider, DEFAULT_GEMINI_MODEL, DEFAULT_VISION_MODEL, PROVIDER_ID,
-};
+pub(crate) use gemini::{production_gemini, AiProvider, GeminiProvider};
 pub(crate) use http::redact;
-#[allow(unused_imports)]
 pub(crate) use http::{HttpClient, HttpRequest, HttpResponse};
+pub(crate) use nim::{NimConfig, NimProvider};
 pub(crate) use parse::AiGraphResponse;
+pub(crate) use router::{
+    analyze_image_with_fallback, analyze_with_fallback, AiSettings, ProviderKind,
+};

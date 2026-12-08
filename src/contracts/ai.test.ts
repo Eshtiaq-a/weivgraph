@@ -41,16 +41,27 @@ describe("aiGraphResponseSchema", () => {
     expect(aiGraphResponseSchema.safeParse(proposal).success).toBe(false);
   });
 
-  it("rejects a model id other than the pinned Gemini model on the host result", () => {
+  it("rejects an OpenAI model id on the host result", () => {
     const proposal = aiGraphResponseSchema.parse(loadProposal());
     const result = analyzeResultSchema.safeParse({
       proposalId: "88888888-8888-4888-8888-888888888888",
       projectId: "11111111-1111-4111-8111-111111111111",
+      provider: "nim",
       model: "gpt-4o",
       proposal,
       warnings: [],
     });
     expect(result.success).toBe(false);
+    expect(
+      analyzeResultSchema.safeParse({
+        proposalId: "88888888-8888-4888-8888-888888888888",
+        projectId: "11111111-1111-4111-8111-111111111111",
+        provider: "gemini",
+        model: DEFAULT_GEMINI_MODEL,
+        proposal,
+        warnings: [],
+      }).success,
+    ).toBe(true);
     expect(DEFAULT_GEMINI_MODEL).toBe("gemini-2.5-flash");
   });
 });
