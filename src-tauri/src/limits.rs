@@ -16,6 +16,15 @@ pub const MAX_NODES_PER_GRAPH: usize = 2_000;
 pub const MAX_EDGES_PER_GRAPH: usize = 4_000;
 pub const MAX_LAYOUTS_PER_GRAPH: usize = 8_000;
 pub const MAX_EXTRACT_CHARS_PER_SOURCE: usize = 200_000;
+pub const MAX_EXTRACT_BLOCKS: usize = 5_000;
+/// Copied from `LIMITS.extractChunkChars`.
+pub const EXTRACT_CHUNK_CHARS: usize = 4_000;
+/// Copied from `LIMITS.maxImportFiles`.
+pub const MAX_IMPORT_FILES: usize = 20;
+/// Copied from `LIMITS.maxImportFileBytes`.
+pub const MAX_IMPORT_FILE_BYTES: usize = 20 * 1024 * 1024;
+/// `sourceImportRequestSchema` caps each path at 4096 characters.
+pub const MAX_IMPORT_PATH_CHARS: usize = 4_096;
 /// `projectSnapshotSchema` caps sources at `maxSourcesPerAnalyze * 20`.
 pub const MAX_SOURCES_PER_PROJECT: usize = 400;
 pub const MAX_PATCH_OPS: usize = 500;
