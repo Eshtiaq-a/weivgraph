@@ -7,6 +7,7 @@ mod nim;
 mod parse;
 mod prompt;
 mod repair;
+mod router;
 
 #[allow(unused_imports)] // used by the analyze command tests
 pub(crate) use gemini::GeminiProvider;
