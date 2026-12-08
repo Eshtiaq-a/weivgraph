@@ -1,0 +1,170 @@
+# Universal macOS DMG on version tags.
+# The owner has no Apple Developer account, so the build that ships is
+# ad-hoc signed (`codesign -s -`) and not notarized. Developer ID signing
+# and notarization run only when every Apple secret below is set.
+name: Release
+
+on:
+  pull_request:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  keychain:
+    name: macOS Keychain credential tests
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.92
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Test credential module
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          output="$(cargo test --locked --lib secrets::)"
+          printf '%s\n' "$output"
+          printf '%s\n' "$output" | grep -F 'skips_live_write_when_no_key_is_available ... ok'
+
+  dmg:
+    name: macOS DMG
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      # True only when signing and notarization can both run. A partial set
+      # stays on the unsigned path so an empty certificate is never imported.
+      APPLE_SIGNING_READY: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && (secrets.APPLE_PASSWORD != '' || secrets.APPLE_APP_SPECIFIC_PASSWORD != '') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.92
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build signed and notarized universal DMG
+        if: env.APPLE_SIGNING_READY == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD != '' && secrets.APPLE_PASSWORD || secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: pnpm tauri build -- --target universal-apple-darwin --bundles dmg
+
+      - name: Build universal app
+        if: env.APPLE_SIGNING_READY != 'true'
+        run: pnpm tauri build -- --target universal-apple-darwin --bundles app
+
+      - name: Ad-hoc sign and package DMG
+        if: env.APPLE_SIGNING_READY != 'true'
+        run: |
+          set -euo pipefail
+          APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/WeivGraph.app"
+          if [ ! -d "$APP" ]; then
+            echo "Expected ${APP}" >&2
+            find src-tauri/target -name '*.app' -print >&2 || true
+            exit 1
+          fi
+          codesign -s - --force --deep "$APP"
+          codesign --verify --deep --strict "$APP"
+          codesign -dv "$APP" 2>&1 | grep -q "Signature=adhoc"
+
+          VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          DMG_DIR="src-tauri/target/universal-apple-darwin/release/bundle/dmg"
+          mkdir -p "$DMG_DIR"
+          DMG="${DMG_DIR}/WeivGraph_${VERSION}_universal.dmg"
+          rm -f "$DMG"
+          STAGE="$(mktemp -d)"
+          MOUNT="$(mktemp -d)"
+          cleanup() {
+            hdiutil detach "$MOUNT" >/dev/null 2>&1 || true
+            rm -rf "$STAGE" "$MOUNT"
+          }
+          trap cleanup EXIT
+          ditto "$APP" "${STAGE}/WeivGraph.app"
+          ln -s /Applications "${STAGE}/Applications"
+          hdiutil create -volname "WeivGraph" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+          hdiutil attach "$DMG" -mountpoint "$MOUNT" -nobrowse
+          codesign --verify --deep --strict "${MOUNT}/WeivGraph.app"
+          codesign -dv "${MOUNT}/WeivGraph.app" 2>&1 | grep -q "Signature=adhoc"
+
+      - name: Publish the DMG
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_NOTES: |
+            ## Install
+
+            Download the `.dmg` attached to this release.
+
+            1. Open the disk image and drag WeivGraph to Applications.
+            2. For the first launch, right-click WeivGraph and choose Open, or use System Settings > Privacy & Security > Open Anyway.
+            3. If macOS still blocks the app:
+
+            ```bash
+            xattr -dr com.apple.quarantine /Applications/WeivGraph.app
+            ```
+        run: |
+          set -euo pipefail
+          NOTES="$(mktemp)"
+          printf '%s\n' "$RELEASE_NOTES" > "$NOTES"
+          if [ "$APPLE_SIGNING_READY" = "true" ]; then
+            printf '\n%s\n' "This build is Developer ID signed and notarized." >> "$NOTES"
+          else
+            printf '\n%s\n' 'This build is ad-hoc signed (`codesign -s -`) and is not notarized.' >> "$NOTES"
+          fi
+
+          shopt -s nullglob
+          dmgs=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          if [ "${#dmgs[@]}" -eq 0 ]; then
+            echo "No DMG was produced." >&2
+            find src-tauri/target -name '*.dmg' -print >&2 || true
+            exit 1
+          fi
+          printf 'Uploading:\n'
+          printf ' - %s\n' "${dmgs[@]}"
+
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${dmgs[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES"
+          else
+            gh release create "$GITHUB_REF_NAME" "${dmgs[@]}" \
+              --title "WeivGraph ${GITHUB_REF_NAME}" \
+              --notes-file "$NOTES" \
+              --verify-tag
+          fi
