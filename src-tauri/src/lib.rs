@@ -2,6 +2,7 @@ mod ai;
 mod commands;
 mod db;
 mod error;
+mod extract;
 mod graph;
 mod limits;
 mod secrets;
