@@ -40,14 +40,29 @@ describe("Tauri command catalog", () => {
     }
   });
 
-  it("rejects an API key on the connection test result", () => {
-    const result = connectionTestResultSchema.safeParse({
-      ok: true,
-      provider: "gemini",
-      model: "gemini-2.5-flash",
-      apiKey: "test-gemini-key-not-real",
-    });
-    expect(result.success).toBe(false);
+  it("accepts a NIM or Gemini connection result and rejects an API key", () => {
+    expect(
+      connectionTestResultSchema.safeParse({
+        ok: true,
+        provider: "nim",
+        model: "nvidia/nemotron-3-super-120b-a12b",
+      }).success,
+    ).toBe(true);
+    expect(
+      connectionTestResultSchema.safeParse({
+        ok: true,
+        provider: "gemini",
+        model: "gemini-2.5-flash",
+      }).success,
+    ).toBe(true);
+    expect(
+      connectionTestResultSchema.safeParse({
+        ok: true,
+        provider: "gemini",
+        model: "gemini-2.5-flash",
+        apiKey: "test-gemini-key-not-real",
+      }).success,
+    ).toBe(false);
   });
 
   it("accepts plain text for analyze and rejects an API key on the graph", () => {

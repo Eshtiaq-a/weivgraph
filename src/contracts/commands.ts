@@ -156,8 +156,11 @@ export const credentialClearedResultSchema = z
 export const connectionTestResultSchema = z
   .object({
     ok: z.literal(true),
-    provider: z.literal("gemini"),
-    model: z.literal(DEFAULT_GEMINI_MODEL),
+    provider: z.enum(["nim", "gemini"]),
+    model: z.union([
+      z.literal("nvidia/nemotron-3-super-120b-a12b"),
+      z.literal(DEFAULT_GEMINI_MODEL),
+    ]),
   })
   .strict();
 
