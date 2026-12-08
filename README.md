@@ -68,6 +68,20 @@ pnpm tauri:build
 
 Artifacts are produced under `src-tauri/target/release/bundle/`.
 
+## Install
+
+Download the `.dmg` from [GitHub Releases](https://github.com/Eshtiaq-a/weivgraph/releases).
+
+1. Open the disk image and drag WeivGraph to Applications.
+2. For the first launch, right-click WeivGraph and choose Open, or use System Settings > Privacy & Security > Open Anyway.
+3. If macOS still blocks the app:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/WeivGraph.app
+```
+
+The published DMG is ad-hoc signed so it can launch on Apple Silicon. It is not notarized.
+
 ## Repository layout
 
 ```
