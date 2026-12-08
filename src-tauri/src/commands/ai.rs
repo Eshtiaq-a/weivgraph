@@ -195,7 +195,7 @@ fn parse_api_key(value: Value) -> Result<String, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::AiGraphResponse;
+    use crate::ai::{AiGraphResponse, DEFAULT_GEMINI_MODEL};
     use crate::secrets::MemorySecretStore;
 
     const FAKE_KEY: &str = "test-gemini-key-not-real";
@@ -206,7 +206,7 @@ mod tests {
         let missing = credentials_status(&store).unwrap();
         assert_eq!(
             serde_json::to_string(&missing).unwrap(),
-            r#"{"configured":false,"provider":"gemini"}"#
+            format!(r#"{{"configured":false,"provider":"{PROVIDER}"}}"#)
         );
 
         let set = set_credential(&store, serde_json::json!({ "apiKey": FAKE_KEY })).unwrap();
@@ -216,7 +216,10 @@ mod tests {
 
         let ready = credentials_status(&store).unwrap();
         let ready_json = serde_json::to_string(&ready).unwrap();
-        assert_eq!(ready_json, r#"{"configured":true,"provider":"gemini"}"#);
+        assert_eq!(
+            ready_json,
+            format!(r#"{{"configured":true,"provider":"{PROVIDER}"}}"#)
+        );
         assert!(!ready_json.contains(FAKE_KEY));
 
         let cleared = clear_credential(&store).unwrap();
@@ -297,7 +300,7 @@ mod tests {
         let json = serde_json::to_string(&ok).unwrap();
         assert_eq!(
             json,
-            r#"{"ok":true,"provider":"gemini","model":"gemini-2.5-flash"}"#
+            format!(r#"{{"ok":true,"provider":"{PROVIDER}","model":"{DEFAULT_GEMINI_MODEL}"}}"#)
         );
         assert!(!json.contains(FAKE_KEY));
         assert_eq!(ai.seen.lock().unwrap().as_deref(), Some(FAKE_KEY));
@@ -376,8 +379,9 @@ mod tests {
         HttpResponse {
             status: 200,
             body: serde_json::json!({
-                "candidates": [{
-                    "content": { "parts": [{ "text": text }] }
+                "choices": [{
+                    "message": { "role": "assistant", "content": text },
+                    "finish_reason": "stop"
                 }]
             })
             .to_string(),
@@ -399,7 +403,7 @@ mod tests {
         let ai = crate::ai::GeminiProvider::new(Box::new(http));
         let result =
             analyze_text(&store, &ai, text_request("Chlorophyll captures light.")).unwrap();
-        assert_eq!(result.model, "gemini-2.5-flash");
+        assert_eq!(result.model, DEFAULT_GEMINI_MODEL);
         assert_eq!(result.proposal.nodes.len(), 2);
         assert_eq!(result.project_id, "11111111-1111-4111-8111-111111111111");
         let json = serde_json::to_string(&result).unwrap();
