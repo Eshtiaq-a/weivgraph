@@ -56,6 +56,19 @@ export type TauriCommandName = (typeof TAURI_COMMANDS)[keyof typeof TAURI_COMMAN
 /** Commands that exist in `src-tauri` today. */
 export const IMPLEMENTED_COMMANDS = [
   "get_app_info",
+  "project_create",
+  "project_list",
+  "project_open",
+  "project_rename",
+  "project_delete",
+  "project_set_default_view",
+  "graph_get",
+  "graph_apply_patch",
+  "graph_undo",
+  "graph_redo",
+  "source_create_note",
+  "source_list",
+  "source_delete",
 ] as const satisfies readonly TauriCommandName[];
 
 export const projectIdRequestSchema = z.object({ projectId: z.string().uuid() }).strict();

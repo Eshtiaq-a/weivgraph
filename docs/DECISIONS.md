@@ -38,3 +38,11 @@ Shared TypeScript contracts, a Rust `AppError` skeleton, an unapplied SQL migrat
 ## Host toolchain on this Linux VM
 
 Rust 1.83 cannot parse the already-committed lockfile (`digest` 0.11.3 requires Cargo edition 2024). GTK and WebKit are not installed, so this VM also cannot link a Tauri shell. `cargo test` was not run. The frontend scripts were. See `docs/TESTING.md` and `docs/MACOS_VERIFICATION.md`.
+
+## SQLite runner
+
+`cargo-platform` 0.3.3 in the committed lockfile needs Rust 1.91. The Tauri 2.13 crates in that lockfile need Rust 1.92. `cargo test` for the runner used `rustc` 1.92.0 (18 tests passed). `Cargo.lock` was not regenerated; it only gained `rusqlite` 0.32.1 and bundled SQLite.
+
+`ai_credentials_status`, `ai_set_credential`, and `ai_clear_credential` are not registered. Nothing in this change calls Gemini or writes an API key to SQLite, logs, or errors. Keychain storage is a later change. `ai_analyze`, `ai_apply_proposal`, `ai_discard_proposal`, `source_import`, and `export_project` are also unregistered.
+
+There is no settings table. Theme stays in `localStorage`. The persisted setting is `projects.default_view`, written by `project_set_default_view`. The workspace is the one SQLite file in the app data directory. Undo and redo stay in memory. `revision` increases on each accepted graph write.
