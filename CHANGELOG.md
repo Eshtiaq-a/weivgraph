@@ -5,6 +5,20 @@ All notable changes to **WeivGraph** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-09
+
+### Added
+
+- **Curated AI Model Picker in Settings (`⌘,`):** Replaced raw model text inputs with curated dropdown pickers for both **NVIDIA NIM** (Text & Vision) and **Google Gemini** (Text & Vision) featuring recommendation badges, speed/accuracy guidance, and a **`Custom model ID…`** fallback.
+
+### Fixed
+
+- **NVIDIA NIM Graph Generation & Vision Requests (`src-tauri/src/ai/nim.rs`):**
+  - Removed the unsupported `guided_json` parameter that caused NVIDIA NIM `chat/completions` to reject requests with HTTP `400`/`422`.
+  - Added automatic retry without `response_format` when a NIM vision/reasoning model rejects `json_object` format.
+  - Updated default NIM models to verified live models (`meta/llama-3.3-70b-instruct` for text and `meta/llama-3.2-90b-vision-instruct` for vision).
+  - Stripped `<think>...</think>` reasoning preambles before JSON parsing, surfaced NIM's actual error detail (redacted), and enabled automatic fallback to Google Gemini on HTTP `400`/`404`/`422` NIM errors.
+
 ## [0.4.1] - 2026-12-09
 
 ### Added
