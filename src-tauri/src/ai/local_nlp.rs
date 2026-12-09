@@ -900,13 +900,19 @@ pub fn extract_prose_concepts(
             let stems = stemmed_tokens(&a.best_label);
             let focus_match =
                 !focus_terms.is_empty() && stems.iter().any(|st| focus_terms.contains(st));
+            let in_relation = a.sentence_indices.iter().any(|&idx| {
+                sentences
+                    .get(idx)
+                    .and_then(|s| detect_relation_cue(s))
+                    .is_some()
+            });
             let ctx = CandidateContext {
                 has_definition: a.is_defined,
                 is_heading: false,
                 rake_norm,
                 tfidf_norm: (0.3 + 0.7 * rake_norm).min(1.0),
                 mention_spread: spread,
-                in_relation: false,
+                in_relation,
                 focus_match,
             };
             let prob = score_concept_salience(&a.best_label, ctx);
@@ -1044,37 +1050,53 @@ const RELATION_CUES: &[(&str, &str, &str, bool)] = &[
     (" e.g. ", "example_of", "example of", true),
     // Causation / dependency / derivation
     (" causes ", "derived_from", "causes", false),
+    (" cause ", "derived_from", "causes", false),
     (" leads to ", "derived_from", "leads to", false),
+    (" lead to ", "derived_from", "leads to", false),
     (" results in ", "derived_from", "results in", false),
     (" produces ", "derived_from", "produces", false),
+    (" produce ", "derived_from", "produces", false),
     (" triggers ", "derived_from", "triggers", false),
     (" generates ", "derived_from", "generates", false),
     (" derives from ", "derived_from", "derived from", false),
     (" derived from ", "derived_from", "derived from", false),
     (" depends on ", "derived_from", "depends on", false),
+    (" depend on ", "derived_from", "depends on", false),
     (" relies on ", "derived_from", "relies on", false),
+    (" rely on ", "derived_from", "relies on", false),
     (" requires ", "derived_from", "requires", false),
+    (" require ", "derived_from", "requires", false),
     (" built on ", "derived_from", "built on", false),
     // Support / enablement / usage
     (" enables ", "supports", "enables", false),
+    (" enable ", "supports", "enables", false),
     (" improves ", "supports", "improves", false),
+    (" improve ", "supports", "improves", false),
     (" accelerates ", "supports", "accelerates", false),
+    (" accelerate ", "supports", "accelerates", false),
     (" enhances ", "supports", "enhances", false),
     (" solves ", "supports", "solves", false),
     (" prevents ", "supports", "prevents", false),
+    (" prevent ", "supports", "prevents", false),
     (" reduces ", "supports", "reduces", false),
+    (" reduce ", "supports", "reduces", false),
     (" optimizes ", "supports", "optimizes", false),
     (" supports ", "supports", "supports", false),
+    (" support ", "supports", "supports", false),
     (" confirms ", "supports", "confirms", false),
     (" proves ", "supports", "proves", false),
     (" uses ", "supports", "uses", false),
+    (" use ", "supports", "uses", false),
     (" applies ", "supports", "applies", false),
     (" leverages ", "supports", "uses", false),
     // Composition / hierarchy
     (" consists of ", "parent_of", "consists of", false),
+    (" consist of ", "parent_of", "consists of", false),
     (" comprises ", "parent_of", "comprises", false),
     (" includes ", "parent_of", "includes", false),
+    (" include ", "parent_of", "includes", false),
     (" contains ", "parent_of", "contains", false),
+    (" contain ", "parent_of", "contains", false),
     (" divided into ", "parent_of", "divided into", false),
 ];
 

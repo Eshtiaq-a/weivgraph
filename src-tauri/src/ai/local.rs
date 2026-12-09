@@ -30,7 +30,7 @@ use super::merge::{merge_proposals, normalize_label_key, PartialProposal};
 use super::parse::{AiGraphResponse, AiProposalEdge, AiProposalNode};
 
 pub const LOCAL_PROVIDER_ID: &str = "local";
-pub const LOCAL_MODEL_ID: &str = "weivgraph-local-ml-v3";
+pub const LOCAL_MODEL_ID: &str = "weivgraph-local-ml-v4";
 
 const MAX_NODES_PER_SEGMENT: usize = 36;
 const MAX_LOCAL_CROSS_EDGES: usize = 16;
@@ -1113,13 +1113,14 @@ fn build_structured_graph(
         if cleaned.is_empty() {
             return None;
         }
-        // ML salience gate: reject code syntax, OCR fragments, raw variables, and filler phrases.
+        let is_actual_heading = summary.is_none();
+        // ML salience gate: reject code syntax, citations, generic headers, UI chrome, and filler.
         let ctx = CandidateContext {
             has_definition: summary.as_deref().is_some_and(|s| s.len() >= 12),
-            is_heading: summary.is_none(),
-            rake_norm: 0.65,
-            tfidf_norm: 0.65,
-            mention_spread: 0.4,
+            is_heading: is_actual_heading,
+            rake_norm: if is_actual_heading { 0.50 } else { 0.40 },
+            tfidf_norm: 0.40,
+            mention_spread: 0.25,
             in_relation: false,
             focus_match: !focus_terms.is_empty()
                 && stemmed_tokens(&cleaned)
@@ -1846,5 +1847,68 @@ ptr = ptr
 
         let serialized = serde_json::to_string(&proposal).unwrap();
         parse_model_graph(&serialized).expect("ML-filtered slide proposal passes strict schema");
+    }
+
+    #[test]
+    fn filters_academic_citations_generic_headers_and_video_filler() {
+        let doc = "\
+# Transformer Architecture
+## Introduction
+## Overview
+- Multi-Head Attention: Projects queries, keys, and values across parallel subspaces.
+- Positional Encoding: Injects sequence order information into token embeddings.
+- Vaswani et al. 2017
+- Fig. 3.2
+- arXiv:2305.10403
+- Privacy Policy
+- Click Here
+- Subscribe
+- 0:45 / 12:30
+- good idea
+- many people
+## References
+## Conclusion
+";
+        let (proposal, warnings) = generate_local_graph(
+            &[LocalSegment {
+                source_id: Some("55555555-5555-4555-8555-555555555555".to_string()),
+                title: Some("Attention Paper".to_string()),
+                text: doc.to_string(),
+            }],
+            None,
+        )
+        .unwrap();
+
+        assert!(warnings.is_empty());
+        let labels: Vec<&str> = proposal.nodes.iter().map(|n| n.label.as_str()).collect();
+        assert!(
+            labels.contains(&"Transformer Architecture"),
+            "got {labels:?}"
+        );
+        assert!(labels.contains(&"Multi-Head Attention"), "got {labels:?}");
+        assert!(labels.contains(&"Positional Encoding"), "got {labels:?}");
+
+        for junk in [
+            "Introduction",
+            "Overview",
+            "References",
+            "Conclusion",
+            "Vaswani",
+            "Fig. 3.2",
+            "arXiv",
+            "Privacy Policy",
+            "Click Here",
+            "Subscribe",
+            "0:45",
+            "good idea",
+            "many people",
+        ] {
+            assert!(
+                !labels
+                    .iter()
+                    .any(|l| l.to_ascii_lowercase().contains(&junk.to_ascii_lowercase())),
+                "junk node {junk:?} leaked into {labels:?}"
+            );
+        }
     }
 }
