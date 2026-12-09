@@ -107,12 +107,16 @@ export function ProjectSidebar({
     return null;
   }
 
+  const engineMode = aiSettings?.engineMode ?? "local";
   const primaryProvider = credentials?.primary ?? aiSettings?.primary ?? "nim";
-  const primaryLabel = primaryProvider === "nim" ? "NIM" : "Gemini";
+  const primaryLabel =
+    engineMode === "local" ? "Local" : primaryProvider === "nim" ? "NIM" : "Gemini";
   const primaryConfigured =
-    primaryProvider === "nim"
-      ? Boolean(credentials?.nim.configured)
-      : Boolean(credentials?.gemini.configured);
+    engineMode === "local"
+      ? true
+      : primaryProvider === "nim"
+        ? Boolean(credentials?.nim.configured)
+        : Boolean(credentials?.gemini.configured);
   const backupConfigured =
     Boolean(credentials?.fallback) &&
     (primaryProvider === "nim"
@@ -431,11 +435,13 @@ export function ProjectSidebar({
             />
             <span className="truncate">{primaryLabel}</span>
             <span className="truncate text-[11px] text-muted-foreground">
-              {primaryConfigured
-                ? "Ready"
-                : backupConfigured
-                  ? "Fallback"
-                  : "Setup"}
+              {engineMode === "local"
+                ? "Instant"
+                : primaryConfigured
+                  ? "Ready"
+                  : backupConfigured
+                    ? "Fallback"
+                    : "Setup"}
             </span>
           </button>
 

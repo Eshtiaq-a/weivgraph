@@ -83,7 +83,7 @@ describe("ProjectSidebar & NewProjectDialog", () => {
     expect(screen.queryByText("Compiler Design")).not.toBeInTheDocument();
     expect(screen.getByText("Operating Systems")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /AI Provider: NIM/i }));
+    await user.click(screen.getByRole("button", { name: /AI Provider: Local/i }));
     expect(useUiStore.getState().settingsOpen).toBe(true);
   });
 

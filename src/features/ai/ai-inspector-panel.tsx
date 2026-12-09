@@ -59,6 +59,7 @@ export function AiInspectorPanel({
   const explanation = useAiStore((s) => s.explanation);
   const error = useAiStore((s) => s.error);
   const refreshConfig = useAiStore((s) => s.refreshConfig);
+  const updateSettings = useAiStore((s) => s.updateSettings);
   const runAssist = useAiStore((s) => s.runAssist);
   const clearExplanation = useAiStore((s) => s.clearExplanation);
   const clearError = useAiStore((s) => s.clearError);
@@ -92,6 +93,7 @@ export function AiInspectorPanel({
       ? ([selectedNodes[0], selectedNodes[1]] as const)
       : null;
 
+  const engineMode = settings?.engineMode ?? "local";
   const hasNim = Boolean(credentials?.nim.configured);
   const hasGemini = Boolean(credentials?.gemini.configured);
   const anyKeyConfigured = hasNim || hasGemini;
@@ -213,7 +215,18 @@ export function AiInspectorPanel({
             <Sparkles className="text-primary size-4" aria-hidden />
             <h3 className="text-sm font-semibold">AI Assistant</h3>
           </div>
-          {anyKeyConfigured && activeProvider ? (
+          {engineMode === "local" ? (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              title="Instant Local Engine (offline, no API key needed). Click to change in Settings."
+              className="border-border bg-surface-secondary hover:bg-muted inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors"
+            >
+              <span className="bg-success size-1.5 rounded-full" aria-hidden />
+              <span>Instant Local</span>
+              <Settings2 className="text-muted-foreground size-3" aria-hidden />
+            </button>
+          ) : anyKeyConfigured && activeProvider ? (
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -227,22 +240,33 @@ export function AiInspectorPanel({
           ) : null}
         </div>
 
-        {!anyKeyConfigured ? (
+        {engineMode === "cloud" && !anyKeyConfigured ? (
           <div className="border-border bg-surface-secondary flex flex-col gap-2 rounded-lg border p-2.5">
             <p className="text-small">
-              Connect an NVIDIA NIM or Google Gemini key (stored in macOS Keychain) to run AI
-              graph reasoning.
+              Cloud AI mode needs an NVIDIA NIM or Google Gemini key, or switch to Instant Local
+              mode for zero-key offline analysis.
             </p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="w-full justify-center"
-              onClick={() => setSettingsOpen(true)}
-            >
-              <KeyRound />
-              Set NIM / Gemini API Key
-            </Button>
+            <div className="flex flex-col gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="w-full justify-center"
+                onClick={() => setSettingsOpen(true)}
+              >
+                <KeyRound />
+                Set NIM / Gemini API Key
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="w-full justify-center text-xs"
+                onClick={() => void updateSettings({ engineMode: "local" })}
+              >
+                Use Instant Local (No API Key)
+              </Button>
+            </div>
           </div>
         ) : null}
 

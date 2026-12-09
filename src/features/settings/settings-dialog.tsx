@@ -133,6 +133,7 @@ export function SettingsDialog() {
     setGeminiVisionModel(settings.geminiVisionModel);
   }, [settings]);
 
+  const engineMode = settings?.engineMode ?? "local";
   const primaryProvider: AiProviderId =
     settings?.primary ?? credentials?.primary ?? "nim";
   const automaticFallback = settings?.fallback ?? credentials?.fallback ?? true;
@@ -160,6 +161,25 @@ export function SettingsDialog() {
     setBusyAction("primary");
     try {
       await updateSettings({ primary: nextPrimary });
+    } catch (caught) {
+      setLocalFeedback({ tone: "error", message: errorMessage(caught) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleSelectEngineMode(mode: "local" | "cloud") {
+    setLocalFeedback(null);
+    setBusyAction("engine-mode");
+    try {
+      await updateSettings({ engineMode: mode });
+      setLocalFeedback({
+        tone: "success",
+        message:
+          mode === "local"
+            ? "Switched to Instant Local Engine (offline, no API key required)."
+            : "Switched to Cloud AI mode (NVIDIA NIM / Google Gemini).",
+      });
     } catch (caught) {
       setLocalFeedback({ tone: "error", message: errorMessage(caught) });
     } finally {
@@ -384,6 +404,84 @@ export function SettingsDialog() {
                   <AlertDescription>{localFeedback.message}</AlertDescription>
                 </Alert>
               ) : null}
+
+              {/* Engine Mode: Instant Local vs Optional Cloud AI */}
+              <section
+                aria-labelledby="engine-mode-heading"
+                className="rounded-lg border border-border bg-surface/85 p-4 shadow-2xs"
+              >
+                <div className="mb-3">
+                  <h4
+                    id="engine-mode-heading"
+                    className="text-sm font-semibold text-foreground"
+                  >
+                    Graph Generation Engine
+                  </h4>
+                  <p className="text-xs text-muted-foreground">
+                    Instant Local builds graphs in milliseconds offline with zero API keys
+                    (using macOS Apple Vision OCR for screenshots). Switch to Cloud AI
+                    anytime for LLM expansion.
+                  </p>
+                </div>
+
+                <div
+                  role="radiogroup"
+                  aria-label="Graph Generation Engine"
+                  className="grid gap-2 sm:grid-cols-2"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={engineMode === "local"}
+                    disabled={busyAction === "engine-mode"}
+                    onClick={() => void handleSelectEngineMode("local")}
+                    className={cn(
+                      "flex flex-col items-start gap-1 rounded-md border p-3 text-left transition-theme focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      engineMode === "local"
+                        ? "border-primary bg-accent/70 text-accent-foreground"
+                        : "border-border bg-surface text-foreground hover:bg-muted/60",
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between">
+                      <span className="text-xs font-semibold">Instant Local</span>
+                      {engineMode === "local" ? (
+                        <Badge variant="default" className="text-[10px]">
+                          Active
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">
+                      100% offline · Apple Vision OCR · No API key
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={engineMode === "cloud"}
+                    disabled={busyAction === "engine-mode"}
+                    onClick={() => void handleSelectEngineMode("cloud")}
+                    className={cn(
+                      "flex flex-col items-start gap-1 rounded-md border p-3 text-left transition-theme focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      engineMode === "cloud"
+                        ? "border-primary bg-accent/70 text-accent-foreground"
+                        : "border-border bg-surface text-foreground hover:bg-muted/60",
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between">
+                      <span className="text-xs font-semibold">Cloud AI</span>
+                      {engineMode === "cloud" ? (
+                        <Badge variant="default" className="text-[10px]">
+                          Active
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">
+                      NVIDIA NIM / Google Gemini (Keychain keys)
+                    </span>
+                  </button>
+                </div>
+              </section>
 
               {/* Routing & Automatic Fallback */}
               <section

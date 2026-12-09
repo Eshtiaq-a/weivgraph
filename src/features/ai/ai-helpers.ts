@@ -1,8 +1,9 @@
-import type { AiGraphResponse, AiProviderId } from "@/contracts/ai";
-import type { AssistAction } from "@/contracts/assist";
+import type { AiGraphResponse } from "@/contracts/ai";
+import type { AssistAction, ResultProviderId } from "@/contracts/assist";
 import type { KnowledgeGraph, NodeKind, RelationKind, Source } from "@/domain";
 
-export const PROVIDER_LABELS: Record<AiProviderId, string> = {
+export const PROVIDER_LABELS: Record<ResultProviderId, string> = {
+  local: "Instant Local",
   nim: "NVIDIA NIM",
   gemini: "Google Gemini",
 };

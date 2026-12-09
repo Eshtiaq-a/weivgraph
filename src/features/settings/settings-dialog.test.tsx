@@ -31,6 +31,7 @@ describe("SettingsDialog", () => {
         gemini: { configured: false, keySuffix: null },
       },
       settings: {
+        engineMode: "local",
         primary: "nim",
         fallback: true,
         nimBaseUrl: DEFAULT_NIM_BASE_URL,
@@ -112,5 +113,18 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("100% Local-First Workspace Data")).toBeInTheDocument();
     expect(screen.getByText("macOS Keychain Credential Isolation")).toBeInTheDocument();
     expect(screen.getByText("Explicit, Opt-In AI Requests")).toBeInTheDocument();
+  });
+
+  it("switches Graph Generation Engine between Instant Local and Cloud AI", async () => {
+    const user = userEvent.setup();
+    render(<SettingsDialog />);
+
+    const localRadio = screen.getByRole("radio", { name: /Instant Local/i });
+    const cloudRadio = screen.getByRole("radio", { name: /Cloud AI/i });
+    expect(localRadio).toHaveAttribute("aria-checked", "true");
+    expect(cloudRadio).toHaveAttribute("aria-checked", "false");
+
+    await user.click(cloudRadio);
+    expect(updateSettingsMock).toHaveBeenCalledWith({ engineMode: "cloud" });
   });
 });
