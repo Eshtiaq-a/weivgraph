@@ -1,7 +1,7 @@
-export const PAN_STEP = 80;
-export const ZOOM_FACTOR = 1.2;
-export const MIN_ZOOM = 0.2;
-export const MAX_ZOOM = 2;
+export const PAN_STEP = 120;
+export const ZOOM_FACTOR = 1.25;
+export const MIN_ZOOM = 0.15;
+export const MAX_ZOOM = 2.5;
 
 export type Viewport = {
   x: number;

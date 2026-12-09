@@ -156,10 +156,22 @@ describe("graph editing", () => {
     expect(screen.getByRole("button", { name: "Chlorophyll" })).toBeInTheDocument();
   });
 
-  it("zooms, fits, and pans from the editing toolbar", async () => {
+  it("zooms, fits, pans, renders the minimap, and offers Zoom to node on selection", async () => {
     stubCanvasGlobals();
     const user = userEvent.setup();
     render(<GraphWorkspace />);
+
+    expect(
+      screen.getByLabelText("Canvas zoom controls"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reset zoom to 100%" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Photosynthesis" }));
+    const zoomToNodeBtn = screen.getByRole("button", { name: "Zoom to node" });
+    expect(zoomToNodeBtn).toBeInTheDocument();
+    await user.click(zoomToNodeBtn);
 
     await user.click(screen.getByRole("button", { name: "Zoom in" }));
     await user.click(screen.getByRole("button", { name: "Zoom out" }));

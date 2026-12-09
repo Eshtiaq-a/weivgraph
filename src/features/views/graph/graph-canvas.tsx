@@ -3,12 +3,14 @@ import {
   Background,
   Controls,
   EdgeChangeset,
+  MiniMap,
   NodeChangeset,
   ReactFlow,
   ReactFlowProvider,
   useEdgesState,
   useNodesState,
   useReactFlow,
+  useViewport,
   type NodeTypes,
   type OnSelectionChangeFunc,
 } from "@xyflow/react";
@@ -38,7 +40,6 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   panViewport,
-  zoomViewport,
   type PanDirection,
 } from "./viewport";
 import "./graph-canvas.css";
@@ -48,8 +49,18 @@ const nodeTypes = {
   card: CardFlowNode,
 } satisfies NodeTypes;
 
-const FIT_VIEW = { padding: 0.2, maxZoom: 1 } as const;
+const FIT_VIEW = { padding: 0.18, maxZoom: 1.05 } as const;
 const DRAG_EPSILON = 0.5;
+
+function motionMs(defaultMs: number): number {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return 0;
+  }
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return 0;
+  }
+  return defaultMs;
+}
 
 const VIEW_LABEL: Record<ViewMode, string> = {
   mind_map: "Mind Map",
@@ -106,7 +117,14 @@ function GraphCanvasInner({
   const [nodes, setNodes, onNodesChange] = useNodesState<GraphFlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<GraphFlowEdge>([]);
   const [layoutFailed, setLayoutFailed] = useState(false);
-  const { fitView, getViewport, setViewport } = useReactFlow();
+  const {
+    fitView,
+    getViewport,
+    setViewport,
+    zoomIn: rfZoomIn,
+    zoomOut: rfZoomOut,
+    zoomTo,
+  } = useReactFlow();
   const fitViewRef = useRef(fitView);
   fitViewRef.current = fitView;
   const nodesRef = useRef(nodes);
@@ -186,7 +204,7 @@ function GraphCanvasInner({
           );
           show(remembered.nodes, remembered.memory);
           layoutLock.current = false;
-          void fitViewRef.current(FIT_VIEW);
+          void fitViewRef.current({ ...FIT_VIEW, duration: motionMs(420) });
         })
         .catch(() => {
           if (cancelled) {
@@ -210,7 +228,7 @@ function GraphCanvasInner({
     show(resolved.nodes, resolved.memory);
     layoutLock.current = false;
     if (!sameMode) {
-      void fitViewRef.current(FIT_VIEW);
+      void fitViewRef.current({ ...FIT_VIEW, duration: motionMs(420) });
     }
 
     return () => {
@@ -232,27 +250,37 @@ function GraphCanvasInner({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
+  const focusNodeAnimated = useCallback(
+    (nodeId: string) => {
+      void fitView({
+        nodes: [{ id: nodeId }],
+        padding: 0.45,
+        minZoom: 0.9,
+        maxZoom: 1.35,
+        duration: motionMs(420),
+      });
+    },
+    [fitView],
+  );
+
   useEffect(() => {
     const handle: GraphCanvasHandle = {
       zoomIn() {
-        void setViewport(zoomViewport(getViewport(), "in"), { duration: 0 });
+        void rfZoomIn({ duration: motionMs(260) });
       },
       zoomOut() {
-        void setViewport(zoomViewport(getViewport(), "out"), { duration: 0 });
+        void rfZoomOut({ duration: motionMs(260) });
       },
       fit() {
-        void fitView(FIT_VIEW);
+        void fitView({ ...FIT_VIEW, duration: motionMs(420) });
       },
       focusNode(nodeId) {
-        void fitView({
-          nodes: [{ id: nodeId }],
-          padding: 0.5,
-          maxZoom: 1.15,
-          duration: 200,
-        });
+        focusNodeAnimated(nodeId);
       },
       pan(direction) {
-        void setViewport(panViewport(getViewport(), direction), { duration: 0 });
+        void setViewport(panViewport(getViewport(), direction), {
+          duration: motionMs(220),
+        });
       },
       positionOf(nodeId) {
         const node = nodesRef.current.find((item) => item.id === nodeId);
@@ -279,7 +307,7 @@ function GraphCanvasInner({
     return () => {
       canvasRef.current = null;
     };
-  }, [canvasRef, fitView, getViewport, setViewport]);
+  }, [canvasRef, fitView, focusNodeAnimated, getViewport, rfZoomIn, rfZoomOut, setViewport]);
 
   const onSelectionChange: OnSelectionChangeFunc<GraphFlowNode, GraphFlowEdge> = ({
     nodes: selectedNodes,
@@ -368,6 +396,14 @@ function GraphCanvasInner({
           }
           onConnectNodes(connection.source, connection.target);
         }}
+        onNodeDoubleClick={(_event, node) => {
+          focusNodeAnimated(node.id);
+        }}
+        onPaneClick={(event) => {
+          if (event.detail === 2) {
+            void fitView({ ...FIT_VIEW, duration: motionMs(420) });
+          }
+        }}
         nodeTypes={nodeTypes}
         fitView
         fitViewOptions={FIT_VIEW}
@@ -377,18 +413,39 @@ function GraphCanvasInner({
         nodesConnectable
         edgesReconnectable={false}
         elementsSelectable
-        selectionOnDrag
+        selectionOnDrag={false}
+        selectionKeyCode="Shift"
+        panOnDrag
         panOnScroll
-        panOnDrag={[1, 2]}
-        zoomOnScroll
+        zoomOnScroll={false}
         zoomOnPinch
+        zoomOnDoubleClick={false}
         deleteKeyCode={null}
         multiSelectionKeyCode={["Meta", "Control", "Shift"]}
         className="bg-background"
       >
         <Background />
         <Controls showInteractive={false} />
+        {nodes.length > 0 ? (
+          <MiniMap
+            pannable
+            zoomable
+            ariaLabel="Graph overview minimap"
+            className="graph-minimap"
+          />
+        ) : null}
       </ReactFlow>
+      {nodes.length > 0 ? (
+        <CanvasZoomPill
+          selectedNodeId={
+            selection.nodeIds.length === 1 ? (selection.nodeIds[0] ?? null) : null
+          }
+          onResetZoom={() => {
+            void zoomTo(1, { duration: motionMs(360) });
+          }}
+          onFocusNode={focusNodeAnimated}
+        />
+      ) : null}
       {graph.nodes.length === 0 && emptyActions ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
           <div className="glass-floating bg-surface/90 border-border pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border p-6 text-center shadow-lg">
@@ -449,6 +506,49 @@ function GraphCanvasInner({
         </p>
       ) : null}
     </section>
+  );
+}
+
+function CanvasZoomPill({
+  selectedNodeId,
+  onResetZoom,
+  onFocusNode,
+}: {
+  selectedNodeId: string | null;
+  onResetZoom: () => void;
+  onFocusNode: (nodeId: string) => void;
+}) {
+  const { zoom } = useViewport();
+  const zoomPercent = Math.round((Number.isFinite(zoom) ? zoom : 1) * 100);
+
+  return (
+    <div
+      className="glass-pill bg-surface/85 border-border/80 absolute bottom-3 left-14 z-10 flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur-md"
+      aria-label="Canvas zoom controls"
+    >
+      <button
+        type="button"
+        onClick={onResetZoom}
+        aria-label="Reset zoom to 100%"
+        title="Reset zoom to 100%"
+        className="hover:text-foreground rounded-full px-1.5 py-0.5 tabular-nums transition-colors"
+      >
+        {zoomPercent}%
+      </button>
+      {selectedNodeId ? (
+        <>
+          <span className="bg-border h-3 w-px" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => onFocusNode(selectedNodeId)}
+            className="text-primary hover:bg-primary/10 rounded-full px-2 py-0.5 transition-colors"
+            title="Smoothly zoom in to selected node"
+          >
+            Zoom to node
+          </button>
+        </>
+      ) : null}
+    </div>
   );
 }
 

@@ -1054,6 +1054,9 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
               onSelectNode={(nodeId, extend) => {
                 setError(null);
                 setSelection((existing) => selectNode(existing, nodeId, extend));
+                if (!extend) {
+                  canvasRef.current?.focusNode(nodeId);
+                }
               }}
               onSelectEdge={(edgeId, extend) => {
                 setError(null);
