@@ -1531,7 +1531,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(outcome.provider, "local");
-        assert_eq!(outcome.model, "weivgraph-local-v1");
+        assert_eq!(outcome.model, crate::ai::local::LOCAL_MODEL_ID);
         assert!(outcome.proposal.nodes.len() >= 3);
         assert!(outcome
             .proposal

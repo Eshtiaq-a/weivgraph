@@ -1,7 +1,14 @@
-//! Fast, 100% offline, deterministic Knowledge Graph extraction and local assist engine.
-//! Requires zero API keys, zero network access, and finishes in milliseconds.
+//! Fast, 100% offline, intelligent Knowledge Graph extraction and local assist engine
+//! (`weivgraph-local-v2`). Requires zero API keys, zero network access, and runs in milliseconds.
+//!
+//! Architecture:
+//! - Structured inputs (Markdown headings, nested bullets, slide outlines, `Term: Def` lists):
+//!   Indentation-aware tree builder + prose concept extraction for embedded paragraphs.
+//! - Unstructured prose (pasted lecture/video notes, PDFs, articles, OCR paragraphs):
+//!   Document cleaning → RAKE + Definition Mining concept extraction → 3-level TF-IDF &
+//!   co-occurrence topic clustering → 30+ English semantic relation triples with verb labels.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use serde_json::Map;
 
@@ -10,13 +17,19 @@ use crate::error::AppError;
 use crate::limits;
 
 use super::assist::{sanitize_assist_proposal, AssistAction};
+use super::local_nlp::{
+    build_idf, classify_concept_kind, clean_document_text, cluster_concepts_into_themes,
+    detect_relation_cue, extract_prose_concepts, extract_semantic_relations, format_concept_label,
+    is_valid_concept_phrase, mine_sentence_definition, split_sentences_smart, stem_phrase_key,
+    stemmed_token_set, stemmed_tokens, tfidf_cosine, truncate_sentence,
+};
 use super::merge::{merge_proposals, normalize_label_key, PartialProposal};
 use super::parse::{AiGraphResponse, AiProposalEdge, AiProposalNode};
 
 pub const LOCAL_PROVIDER_ID: &str = "local";
-pub const LOCAL_MODEL_ID: &str = "weivgraph-local-v1";
+pub const LOCAL_MODEL_ID: &str = "weivgraph-local-v2";
 
-const MAX_NODES_PER_SEGMENT: usize = 48;
+const MAX_NODES_PER_SEGMENT: usize = 36;
 const MAX_LOCAL_CROSS_EDGES: usize = 16;
 
 #[derive(Debug, Clone)]
@@ -40,10 +53,11 @@ pub fn generate_local_graph(
     focus: Option<&str>,
 ) -> Result<(AiGraphResponse, Vec<String>), AppError> {
     let mut partials: Vec<PartialProposal> = Vec::new();
-    let focus_terms: HashSet<String> = focus.map(significant_tokens).unwrap_or_default();
+    let focus_terms: HashSet<String> = focus.map(stemmed_token_set).unwrap_or_default();
 
     for segment in segments {
-        let trimmed = segment.text.trim();
+        let cleaned = clean_document_text(&segment.text);
+        let trimmed = cleaned.trim();
         if trimmed.is_empty() {
             continue;
         }
@@ -79,403 +93,671 @@ pub fn run_local_assist(
     edge_ids: &[String],
 ) -> Result<LocalAssistOutput, AppError> {
     match action {
-        AssistAction::ExplainNode => {
-            let node_id = node_ids
-                .first()
-                .ok_or_else(|| AppError::validation("Select a node to explain"))?;
-            let node = graph
-                .nodes
-                .iter()
-                .find(|n| n.id == *node_id)
-                .ok_or_else(|| AppError::not_found("Selected node was not found"))?;
-            let parents: Vec<&str> = graph
-                .edges
-                .iter()
-                .filter(|e| e.target_node_id == node.id && e.relation == limits::HIERARCHY_RELATION)
-                .filter_map(|e| graph.nodes.iter().find(|n| n.id == e.source_node_id))
-                .map(|n| n.label.as_str())
-                .collect();
-            let children: Vec<&str> = graph
-                .edges
-                .iter()
-                .filter(|e| e.source_node_id == node.id && e.relation == limits::HIERARCHY_RELATION)
-                .filter_map(|e| graph.nodes.iter().find(|n| n.id == e.target_node_id))
-                .map(|n| n.label.as_str())
-                .collect();
-            let related: Vec<&str> = graph
-                .edges
-                .iter()
-                .filter(|e| {
-                    e.relation != limits::HIERARCHY_RELATION
-                        && (e.source_node_id == node.id || e.target_node_id == node.id)
-                })
-                .filter_map(|e| {
-                    let other_id = if e.source_node_id == node.id {
-                        &e.target_node_id
-                    } else {
-                        &e.source_node_id
-                    };
-                    graph.nodes.iter().find(|n| n.id == *other_id)
-                })
-                .map(|n| n.label.as_str())
-                .collect();
+        AssistAction::ExplainNode => explain_node_local(graph, node_ids),
+        AssistAction::SummarizeNode => summarize_node_local(graph, node_ids),
+        AssistAction::ExplainRelation => explain_relation_local(graph, node_ids, edge_ids),
+        AssistAction::FindRelations => find_relations_local(graph),
+        AssistAction::Simplify => simplify_local(graph),
+        AssistAction::Improve => improve_local(graph),
+        AssistAction::ExpandNode => expand_node_local(graph, node_ids),
+    }
+}
 
-            let mut lines = vec![format!("{} ({})", node.label, node.kind)];
-            if let Some(summary) = node
-                .summary
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                lines.push(summary.to_string());
-            }
-            if !parents.is_empty() {
-                lines.push(format!("Part of: {}.", parents.join(", ")));
-            }
-            if !children.is_empty() {
-                lines.push(format!("Breaks down into: {}.", children.join(", ")));
-            }
-            if !related.is_empty() {
-                lines.push(format!("Connected to: {}.", related.join(", ")));
-            }
-            if parents.is_empty() && children.is_empty() && related.is_empty() {
-                lines.push("This concept is currently standalone. Use 'Find Missing Connections' or drag a handle to link it.".to_string());
-            }
-            Ok(LocalAssistOutput {
-                text: Some(lines.join("\n\n")),
-                proposal: None,
-                warnings: Vec::new(),
-            })
-        }
-        AssistAction::SummarizeNode => {
-            let node_id = node_ids
-                .first()
-                .ok_or_else(|| AppError::validation("Select a node to summarize"))?;
-            let node = graph
-                .nodes
-                .iter()
-                .find(|n| n.id == *node_id)
-                .ok_or_else(|| AppError::not_found("Selected node was not found"))?;
-            let children: Vec<&str> = graph
-                .edges
-                .iter()
-                .filter(|e| e.source_node_id == node.id)
-                .filter_map(|e| graph.nodes.iter().find(|n| n.id == e.target_node_id))
-                .map(|n| n.label.as_str())
-                .take(6)
-                .collect();
-            let base = node
-                .summary
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(|s| first_sentence(s, 220))
-                .unwrap_or_else(|| format!("Key {} in this workspace.", node.kind));
-            let text = if children.is_empty() {
-                base
+fn explain_node_local(
+    graph: &KnowledgeGraph,
+    node_ids: &[String],
+) -> Result<LocalAssistOutput, AppError> {
+    let node_id = node_ids
+        .first()
+        .ok_or_else(|| AppError::validation("Select a node to explain"))?;
+    let node = graph
+        .nodes
+        .iter()
+        .find(|n| n.id == *node_id)
+        .ok_or_else(|| AppError::not_found("Selected node was not found"))?;
+
+    let parents: Vec<&str> = graph
+        .edges
+        .iter()
+        .filter(|e| e.target_node_id == node.id && e.relation == limits::HIERARCHY_RELATION)
+        .filter_map(|e| graph.nodes.iter().find(|n| n.id == e.source_node_id))
+        .map(|n| n.label.as_str())
+        .collect();
+    let children: Vec<&str> = graph
+        .edges
+        .iter()
+        .filter(|e| e.source_node_id == node.id && e.relation == limits::HIERARCHY_RELATION)
+        .filter_map(|e| graph.nodes.iter().find(|n| n.id == e.target_node_id))
+        .map(|n| n.label.as_str())
+        .collect();
+    let related: Vec<String> = graph
+        .edges
+        .iter()
+        .filter(|e| {
+            e.relation != limits::HIERARCHY_RELATION
+                && (e.source_node_id == node.id || e.target_node_id == node.id)
+        })
+        .filter_map(|e| {
+            let other_id = if e.source_node_id == node.id {
+                &e.target_node_id
             } else {
-                format!("{base} Connects to: {}.", children.join(", "))
+                &e.source_node_id
             };
-            Ok(LocalAssistOutput {
-                text: Some(text.chars().take(limits::NODE_SUMMARY_MAX).collect()),
-                proposal: None,
-                warnings: Vec::new(),
-            })
-        }
-        AssistAction::ExplainRelation => {
-            let (src_label, dst_label, rel_label) = if let Some(edge_id) = edge_ids.first() {
-                let edge = graph
-                    .edges
-                    .iter()
-                    .find(|e| e.id == *edge_id)
-                    .ok_or_else(|| AppError::not_found("Selected link was not found"))?;
-                let src = graph
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == edge.source_node_id)
-                    .map(|n| n.label.as_str())
-                    .unwrap_or("Source");
-                let dst = graph
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == edge.target_node_id)
-                    .map(|n| n.label.as_str())
-                    .unwrap_or("Target");
-                let rel = edge.label.as_deref().unwrap_or(edge.relation.as_str());
-                (src.to_string(), dst.to_string(), rel.to_string())
-            } else if node_ids.len() >= 2 {
-                let src = graph
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == node_ids[0])
-                    .ok_or_else(|| AppError::not_found("First selected node not found"))?;
-                let dst = graph
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == node_ids[1])
-                    .ok_or_else(|| AppError::not_found("Second selected node not found"))?;
-                let direct = graph.edges.iter().find(|e| {
-                    (e.source_node_id == src.id && e.target_node_id == dst.id)
-                        || (e.source_node_id == dst.id && e.target_node_id == src.id)
-                });
-                let rel = direct
-                    .map(|e| e.label.as_deref().unwrap_or(e.relation.as_str()))
-                    .unwrap_or("not directly linked");
-                (src.label.clone(), dst.label.clone(), rel.to_string())
-            } else {
-                return Err(AppError::validation(
-                    "Select a link or two nodes to explain their connection",
-                ));
-            };
+            let other = graph.nodes.iter().find(|n| n.id == *other_id)?;
+            let rel = e.label.as_deref().unwrap_or(e.relation.as_str());
+            Some(format!("{} ({rel})", other.label))
+        })
+        .collect();
 
-            let shared_note = format!(
-                "\"{src_label}\" relates to \"{dst_label}\" via [{rel_label}]. Switch to Cloud AI in Settings if you want a deep conceptual narrative."
-            );
-            Ok(LocalAssistOutput {
-                text: Some(shared_note),
-                proposal: None,
-                warnings: Vec::new(),
-            })
-        }
-        AssistAction::FindRelations => {
-            if graph.nodes.len() < 2 {
-                return Err(AppError::validation(
-                    "Add at least 2 nodes to find missing connections",
-                ));
-            }
-            let tokens: Vec<HashSet<String>> = graph
-                .nodes
-                .iter()
-                .map(|n| {
-                    let mut combined = n.label.clone();
-                    if let Some(s) = &n.summary {
-                        combined.push(' ');
-                        combined.push_str(s);
-                    }
-                    significant_tokens(&combined)
-                })
-                .collect();
+    let degree = parents.len() + children.len() + related.len();
+    let role = if degree == 0 {
+        "standalone node"
+    } else if parents.is_empty() && !children.is_empty() {
+        "root / theme hub"
+    } else if children.len() >= 3 || degree >= 4 {
+        "central hub"
+    } else if !related.is_empty() && !parents.is_empty() {
+        "bridge concept"
+    } else {
+        "leaf concept"
+    };
 
-            let mut scored: Vec<(f64, usize, usize, String)> = Vec::new();
-            for i in 0..graph.nodes.len() {
-                for j in (i + 1)..graph.nodes.len() {
-                    let overlap: Vec<&String> = tokens[i].intersection(&tokens[j]).collect();
-                    if overlap.is_empty() {
-                        continue;
-                    }
-                    let union = tokens[i].union(&tokens[j]).count().max(1);
-                    let score = overlap.len() as f64 / union as f64;
-                    if overlap.len() >= 2 || score >= 0.25 {
-                        let shared_label = overlap
-                            .iter()
-                            .take(2)
-                            .map(|s| s.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        scored.push((score, i, j, shared_label));
-                    }
-                }
-            }
-            scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    let mut lines = vec![format!("{} — {} ({role})", node.label, node.kind)];
+    if let Some(summary) = node
+        .summary
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        lines.push(summary.to_string());
+    }
+    if !parents.is_empty() {
+        lines.push(format!("Belongs under: {}.", parents.join(", ")));
+    }
+    if !children.is_empty() {
+        lines.push(format!("Breaks down into: {}.", children.join(", ")));
+    }
+    if !related.is_empty() {
+        lines.push(format!("Semantic links: {}.", related.join(", ")));
+    }
+    if degree == 0 {
+        lines.push(
+            "Currently unconnected. Run 'Improve Structure' or 'Find Missing Connections' to place it automatically."
+                .to_string(),
+        );
+    }
+    Ok(LocalAssistOutput {
+        text: Some(lines.join("\n\n")),
+        proposal: None,
+        warnings: Vec::new(),
+    })
+}
 
-            let edges: Vec<AiProposalEdge> = scored
+fn summarize_node_local(
+    graph: &KnowledgeGraph,
+    node_ids: &[String],
+) -> Result<LocalAssistOutput, AppError> {
+    let node_id = node_ids
+        .first()
+        .ok_or_else(|| AppError::validation("Select a node to summarize"))?;
+    let node = graph
+        .nodes
+        .iter()
+        .find(|n| n.id == *node_id)
+        .ok_or_else(|| AppError::not_found("Selected node was not found"))?;
+    let children: Vec<&str> = graph
+        .edges
+        .iter()
+        .filter(|e| e.source_node_id == node.id)
+        .filter_map(|e| graph.nodes.iter().find(|n| n.id == e.target_node_id))
+        .map(|n| n.label.as_str())
+        .take(6)
+        .collect();
+    let base = node
+        .summary
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            split_sentences_smart(s)
                 .into_iter()
-                .take(12)
-                .enumerate()
-                .map(|(idx, (_, i, j, shared))| AiProposalEdge {
-                    temp_id: format!("tmp_le_{idx}"),
-                    source_ref: graph.nodes[i].id.clone(),
-                    target_ref: graph.nodes[j].id.clone(),
-                    relation: "related_to".to_string(),
-                    label: Some(shared),
-                    weight: Some(0.6),
-                    props: Map::new(),
-                })
-                .collect();
+                .next()
+                .unwrap_or_else(|| s.to_string())
+        })
+        .unwrap_or_else(|| format!("Key {} in this knowledge graph.", node.kind));
+    let text = if children.is_empty() {
+        base
+    } else {
+        format!("{base} Covers: {}.", children.join(", "))
+    };
+    Ok(LocalAssistOutput {
+        text: Some(truncate_sentence(&text, limits::NODE_SUMMARY_MAX)),
+        proposal: None,
+        warnings: Vec::new(),
+    })
+}
 
-            let raw = AiGraphResponse {
-                nodes: Vec::new(),
-                edges,
-                removed_node_ids: Vec::new(),
-                removed_edge_ids: Vec::new(),
-                notes: Some("Proposed connections based on shared terms across nodes.".to_string()),
-            };
-            let (clean, warnings) = sanitize_assist_proposal(action, graph, raw);
-            if clean.edges.is_empty() {
-                return Err(AppError::validation(
-                    "No new shared-term connections found locally. Try Cloud AI for semantic links.",
-                ));
-            }
-            Ok(LocalAssistOutput {
-                text: None,
-                proposal: Some(clean),
-                warnings,
+fn explain_relation_local(
+    graph: &KnowledgeGraph,
+    node_ids: &[String],
+    edge_ids: &[String],
+) -> Result<LocalAssistOutput, AppError> {
+    let (src_id, dst_id, direct_rel) = if let Some(edge_id) = edge_ids.first() {
+        let edge = graph
+            .edges
+            .iter()
+            .find(|e| e.id == *edge_id)
+            .ok_or_else(|| AppError::not_found("Selected link was not found"))?;
+        let rel = edge
+            .label
+            .as_deref()
+            .unwrap_or(edge.relation.as_str())
+            .to_string();
+        (
+            edge.source_node_id.clone(),
+            edge.target_node_id.clone(),
+            Some(rel),
+        )
+    } else if node_ids.len() >= 2 {
+        let direct = graph
+            .edges
+            .iter()
+            .find(|e| {
+                (e.source_node_id == node_ids[0] && e.target_node_id == node_ids[1])
+                    || (e.source_node_id == node_ids[1] && e.target_node_id == node_ids[0])
             })
-        }
-        AssistAction::Simplify => {
-            if graph.nodes.len() < 2 {
-                return Err(AppError::validation("Graph has too few nodes to simplify"));
-            }
-            let mut seen_labels: HashMap<String, String> = HashMap::new();
-            let mut removed_node_ids: Vec<String> = Vec::new();
-            for node in &graph.nodes {
-                let key = normalize_label_key(&node.label);
-                if let std::collections::hash_map::Entry::Vacant(entry) = seen_labels.entry(key) {
-                    entry.insert(node.id.clone());
-                } else {
-                    removed_node_ids.push(node.id.clone());
-                }
-            }
-            if removed_node_ids.is_empty() {
-                return Err(AppError::validation(
-                    "No duplicate concepts found locally. Graph is already clean.",
-                ));
-            }
-            let raw = AiGraphResponse {
-                nodes: Vec::new(),
-                edges: Vec::new(),
-                removed_node_ids,
-                removed_edge_ids: Vec::new(),
-                notes: Some("Removed duplicate concept labels locally.".to_string()),
-            };
-            let (clean, warnings) = sanitize_assist_proposal(action, graph, raw);
-            Ok(LocalAssistOutput {
-                text: None,
-                proposal: Some(clean),
-                warnings,
-            })
-        }
-        AssistAction::Improve => {
-            if graph.nodes.len() < 2 {
-                return Err(AppError::validation(
-                    "Add at least 2 nodes to improve structure",
-                ));
-            }
-            let mut degree: HashMap<&str, usize> = HashMap::new();
-            for e in &graph.edges {
-                *degree.entry(e.source_node_id.as_str()).or_insert(0) += 1;
-                *degree.entry(e.target_node_id.as_str()).or_insert(0) += 1;
-            }
-            let hub = graph
-                .nodes
-                .iter()
-                .max_by_key(|n| degree.get(n.id.as_str()).copied().unwrap_or(0))
-                .expect("checked len >= 2");
+            .map(|e| {
+                e.label
+                    .as_deref()
+                    .unwrap_or(e.relation.as_str())
+                    .to_string()
+            });
+        (node_ids[0].clone(), node_ids[1].clone(), direct)
+    } else {
+        return Err(AppError::validation(
+            "Select a link or two nodes to explain their connection",
+        ));
+    };
 
-            let orphans: Vec<&str> = graph
-                .nodes
-                .iter()
-                .filter(|n| n.id != hub.id && degree.get(n.id.as_str()).copied().unwrap_or(0) == 0)
-                .map(|n| n.id.as_str())
-                .collect();
+    let src = graph
+        .nodes
+        .iter()
+        .find(|n| n.id == src_id)
+        .ok_or_else(|| AppError::not_found("Source node not found"))?;
+    let dst = graph
+        .nodes
+        .iter()
+        .find(|n| n.id == dst_id)
+        .ok_or_else(|| AppError::not_found("Target node not found"))?;
 
-            if orphans.is_empty() {
-                return Err(AppError::validation(
-                    "All nodes are already connected. Try 'Find Missing Connections' or Cloud AI.",
-                ));
+    let mut lines = Vec::new();
+    if let Some(rel) = direct_rel {
+        lines.push(format!(
+            "Direct link: \"{}\" —[{rel}]→ \"{}\".",
+            src.label, dst.label
+        ));
+    } else if let Some(path) = shortest_path_labels(graph, &src.id, &dst.id) {
+        lines.push(format!(
+            "Indirect path ({} hops): {}.",
+            path.len().saturating_sub(1),
+            path.join(" → ")
+        ));
+    } else {
+        lines.push(format!(
+            "\"{}\" and \"{}\" are not yet connected by any path.",
+            src.label, dst.label
+        ));
+    }
+
+    let tok_a = stemmed_token_set(&format!(
+        "{} {}",
+        src.label,
+        src.summary.as_deref().unwrap_or("")
+    ));
+    let tok_b = stemmed_token_set(&format!(
+        "{} {}",
+        dst.label,
+        dst.summary.as_deref().unwrap_or("")
+    ));
+    let shared: Vec<&str> = tok_a
+        .intersection(&tok_b)
+        .map(String::as_str)
+        .take(5)
+        .collect();
+    if !shared.is_empty() {
+        lines.push(format!("Shared concepts/terms: {}.", shared.join(", ")));
+    }
+
+    Ok(LocalAssistOutput {
+        text: Some(lines.join("\n\n")),
+        proposal: None,
+        warnings: Vec::new(),
+    })
+}
+
+fn shortest_path_labels(graph: &KnowledgeGraph, start: &str, goal: &str) -> Option<Vec<String>> {
+    let mut adj: HashMap<&str, Vec<&str>> = HashMap::new();
+    for e in &graph.edges {
+        adj.entry(e.source_node_id.as_str())
+            .or_default()
+            .push(e.target_node_id.as_str());
+        adj.entry(e.target_node_id.as_str())
+            .or_default()
+            .push(e.source_node_id.as_str());
+    }
+    let mut visited: HashSet<&str> = HashSet::new();
+    let mut parent: HashMap<&str, &str> = HashMap::new();
+    let mut q: VecDeque<&str> = VecDeque::new();
+    visited.insert(start);
+    q.push_back(start);
+
+    while let Some(cur) = q.pop_front() {
+        if cur == goal {
+            let mut ids = vec![goal];
+            let mut step = goal;
+            while let Some(&prev) = parent.get(step) {
+                ids.push(prev);
+                step = prev;
             }
-
-            let edges: Vec<AiProposalEdge> = orphans
+            ids.reverse();
+            let labels = ids
                 .into_iter()
-                .enumerate()
-                .map(|(idx, orphan_id)| AiProposalEdge {
-                    temp_id: format!("tmp_imp_{idx}"),
-                    source_ref: hub.id.clone(),
-                    target_ref: orphan_id.to_string(),
-                    relation: limits::HIERARCHY_RELATION.to_string(),
-                    label: None,
-                    weight: Some(0.5),
-                    props: Map::new(),
-                })
+                .filter_map(|id| graph.nodes.iter().find(|n| n.id == id))
+                .map(|n| n.label.clone())
                 .collect();
-
-            let raw = AiGraphResponse {
-                nodes: Vec::new(),
-                edges,
-                removed_node_ids: Vec::new(),
-                removed_edge_ids: Vec::new(),
-                notes: Some(format!(
-                    "Connected standalone concepts under primary hub \"{}\".",
-                    hub.label
-                )),
-            };
-            let (clean, warnings) = sanitize_assist_proposal(action, graph, raw);
-            Ok(LocalAssistOutput {
-                text: None,
-                proposal: Some(clean),
-                warnings,
-            })
+            return Some(labels);
         }
-        AssistAction::ExpandNode => {
-            let node_id = node_ids
-                .first()
-                .ok_or_else(|| AppError::validation("Select a node to expand"))?;
-            let node = graph
-                .nodes
-                .iter()
-                .find(|n| n.id == *node_id)
-                .ok_or_else(|| AppError::not_found("Selected node was not found"))?;
-            let summary = node.summary.as_deref().unwrap_or("").trim();
-            if summary.is_empty() {
-                return Err(AppError::validation(
-                    "Add a description to this node to split it locally, or switch to Cloud AI to generate new sub-concepts.",
-                ));
-            }
-            let clauses = split_clauses(summary);
-            if clauses.is_empty() {
-                return Err(AppError::validation(
-                    "No sub-clauses found in description to expand locally. Switch to Cloud AI for creative expansion.",
-                ));
-            }
-            let mut nodes = Vec::new();
-            let mut edges = Vec::new();
-            for (idx, clause) in clauses.into_iter().take(6).enumerate() {
-                let (label, detail) = extract_label_and_summary(&clause);
-                if normalize_label_key(&label) == normalize_label_key(&node.label) {
-                    continue;
+        if let Some(neighbors) = adj.get(cur) {
+            for &next in neighbors {
+                if visited.insert(next) {
+                    parent.insert(next, cur);
+                    q.push_back(next);
                 }
-                let tid = format!("tmp_exp_{idx}");
-                nodes.push(AiProposalNode {
-                    temp_id: tid.clone(),
-                    label,
-                    summary: detail,
-                    kind: classify_kind(&clause).to_string(),
-                    props: Map::new(),
-                    source_ids: node.source_ids.clone(),
-                });
-                edges.push(AiProposalEdge {
-                    temp_id: format!("tmp_expe_{idx}"),
-                    source_ref: node.id.clone(),
-                    target_ref: tid,
-                    relation: limits::HIERARCHY_RELATION.to_string(),
-                    label: None,
-                    weight: Some(0.8),
-                    props: Map::new(),
-                });
             }
-            if nodes.is_empty() {
-                return Err(AppError::validation(
-                    "Could not extract new sub-concepts locally. Switch to Cloud AI to expand creatively.",
-                ));
-            }
-            let raw = AiGraphResponse {
-                nodes,
-                edges,
-                removed_node_ids: Vec::new(),
-                removed_edge_ids: Vec::new(),
-                notes: Some(format!(
-                    "Split \"{}\" description into child concepts.",
-                    node.label
-                )),
-            };
-            let (clean, warnings) = sanitize_assist_proposal(action, graph, raw);
-            Ok(LocalAssistOutput {
-                text: None,
-                proposal: Some(clean),
-                warnings,
-            })
         }
     }
+    None
+}
+
+fn find_relations_local(graph: &KnowledgeGraph) -> Result<LocalAssistOutput, AppError> {
+    if graph.nodes.len() < 2 {
+        return Err(AppError::validation(
+            "Add at least 2 nodes to find missing connections",
+        ));
+    }
+
+    let docs: Vec<Vec<String>> = graph
+        .nodes
+        .iter()
+        .map(|n| {
+            let mut combined = n.label.clone();
+            if let Some(s) = &n.summary {
+                combined.push(' ');
+                combined.push_str(s);
+            }
+            stemmed_tokens(&combined)
+        })
+        .collect();
+    let idf = build_idf(&docs);
+
+    let mut scored: Vec<(f64, usize, usize, &'static str, String)> = Vec::new();
+    for i in 0..graph.nodes.len() {
+        for j in (i + 1)..graph.nodes.len() {
+            let (sim, top_terms) = tfidf_cosine(&docs[i], &docs[j], &idf);
+            let a_lower = graph.nodes[i].label.to_ascii_lowercase();
+            let b_lower = graph.nodes[j].label.to_ascii_lowercase();
+            let sum_a = graph.nodes[i].summary.as_deref().unwrap_or("");
+            let sum_b = graph.nodes[j].summary.as_deref().unwrap_or("");
+
+            // Check if one node's summary explicitly mentions the other node's label!
+            let a_mentions_b = b_lower.len() >= 3 && sum_a.to_ascii_lowercase().contains(&b_lower);
+            let b_mentions_a = a_lower.len() >= 3 && sum_b.to_ascii_lowercase().contains(&a_lower);
+
+            if a_mentions_b || b_mentions_a {
+                let (src, dst, ctx) = if a_mentions_b {
+                    (i, j, sum_a)
+                } else {
+                    (j, i, sum_b)
+                };
+                let (rel, lbl) = detect_relation_cue(ctx).unwrap_or(("related_to", "references"));
+                scored.push((sim + 1.0, src, dst, rel, lbl.to_string()));
+            } else if sim >= 0.22 && !top_terms.is_empty() {
+                let (rel, lbl) = detect_relation_cue(&format!("{sum_a} {sum_b}"))
+                    .map(|(r, l)| (r, l.to_string()))
+                    .unwrap_or(("related_to", top_terms.join(", ")));
+                scored.push((sim, i, j, rel, lbl));
+            }
+        }
+    }
+    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+
+    let edges: Vec<AiProposalEdge> = scored
+        .into_iter()
+        .take(12)
+        .enumerate()
+        .map(|(idx, (score, i, j, rel, label))| AiProposalEdge {
+            temp_id: format!("tmp_le_{idx}"),
+            source_ref: graph.nodes[i].id.clone(),
+            target_ref: graph.nodes[j].id.clone(),
+            relation: rel.to_string(),
+            label: Some(label),
+            weight: Some((score.min(1.0) * 0.85).max(0.45)),
+            props: Map::new(),
+        })
+        .collect();
+
+    let raw = AiGraphResponse {
+        nodes: Vec::new(),
+        edges,
+        removed_node_ids: Vec::new(),
+        removed_edge_ids: Vec::new(),
+        notes: Some(
+            "Discovered connections via TF-IDF similarity and cross-summary concept mentions."
+                .to_string(),
+        ),
+    };
+    let (clean, warnings) = sanitize_assist_proposal(AssistAction::FindRelations, graph, raw);
+    if clean.edges.is_empty() {
+        return Err(AppError::validation(
+            "No new missing connections found locally. Try Cloud AI for deeper conceptual links.",
+        ));
+    }
+    Ok(LocalAssistOutput {
+        text: None,
+        proposal: Some(clean),
+        warnings,
+    })
+}
+
+fn simplify_local(graph: &KnowledgeGraph) -> Result<LocalAssistOutput, AppError> {
+    if graph.nodes.len() < 2 {
+        return Err(AppError::validation("Graph has too few nodes to simplify"));
+    }
+
+    // Score each node by richness (degree + summary length) so we always keep the better copy.
+    let mut degree: HashMap<&str, usize> = HashMap::new();
+    for e in &graph.edges {
+        *degree.entry(e.source_node_id.as_str()).or_insert(0) += 1;
+        *degree.entry(e.target_node_id.as_str()).or_insert(0) += 1;
+    }
+
+    let mut ordered: Vec<usize> = (0..graph.nodes.len()).collect();
+    ordered.sort_by(|&a, &b| {
+        let ra = degree.get(graph.nodes[a].id.as_str()).copied().unwrap_or(0) * 100
+            + graph.nodes[a].summary.as_deref().map_or(0, str::len);
+        let rb = degree.get(graph.nodes[b].id.as_str()).copied().unwrap_or(0) * 100
+            + graph.nodes[b].summary.as_deref().map_or(0, str::len);
+        rb.cmp(&ra)
+    });
+
+    let mut seen_exact: HashSet<String> = HashSet::new();
+    let mut seen_stem: HashSet<String> = HashSet::new();
+    let mut removed_node_ids: Vec<String> = Vec::new();
+
+    for idx in ordered {
+        let node = &graph.nodes[idx];
+        let exact = normalize_label_key(&node.label);
+        let stem = stem_phrase_key(&node.label);
+        let dup_exact = !seen_exact.insert(exact);
+        let dup_stem = !stem.is_empty() && !seen_stem.insert(stem);
+        if dup_exact || dup_stem {
+            removed_node_ids.push(node.id.clone());
+        }
+    }
+
+    if removed_node_ids.is_empty() {
+        return Err(AppError::validation(
+            "No duplicate or near-duplicate concepts found locally. Graph is already clean.",
+        ));
+    }
+
+    let raw = AiGraphResponse {
+        nodes: Vec::new(),
+        edges: Vec::new(),
+        removed_node_ids,
+        removed_edge_ids: Vec::new(),
+        notes: Some(
+            "Removed exact and plural/stem near-duplicate concepts while preserving the richer node."
+                .to_string(),
+        ),
+    };
+    let (clean, warnings) = sanitize_assist_proposal(AssistAction::Simplify, graph, raw);
+    Ok(LocalAssistOutput {
+        text: None,
+        proposal: Some(clean),
+        warnings,
+    })
+}
+
+fn improve_local(graph: &KnowledgeGraph) -> Result<LocalAssistOutput, AppError> {
+    if graph.nodes.len() < 2 {
+        return Err(AppError::validation(
+            "Add at least 2 nodes to improve structure",
+        ));
+    }
+
+    let mut degree: HashMap<&str, usize> = HashMap::new();
+    for e in &graph.edges {
+        *degree.entry(e.source_node_id.as_str()).or_insert(0) += 1;
+        *degree.entry(e.target_node_id.as_str()).or_insert(0) += 1;
+    }
+
+    let connected: Vec<usize> = (0..graph.nodes.len())
+        .filter(|&i| degree.get(graph.nodes[i].id.as_str()).copied().unwrap_or(0) > 0)
+        .collect();
+    let fallback_hub = (0..graph.nodes.len())
+        .max_by_key(|&i| degree.get(graph.nodes[i].id.as_str()).copied().unwrap_or(0))
+        .expect("checked len >= 2");
+
+    let orphans: Vec<usize> = (0..graph.nodes.len())
+        .filter(|&i| {
+            i != fallback_hub && degree.get(graph.nodes[i].id.as_str()).copied().unwrap_or(0) == 0
+        })
+        .collect();
+
+    if orphans.is_empty() {
+        return Err(AppError::validation(
+            "All nodes are already connected. Try 'Find Missing Connections' to add cross-links.",
+        ));
+    }
+
+    let docs: Vec<Vec<String>> = graph
+        .nodes
+        .iter()
+        .map(|n| {
+            stemmed_tokens(&format!(
+                "{} {}",
+                n.label,
+                n.summary.as_deref().unwrap_or("")
+            ))
+        })
+        .collect();
+    let idf = build_idf(&docs);
+
+    let candidate_parents = if connected.is_empty() {
+        vec![fallback_hub]
+    } else {
+        connected
+    };
+
+    let edges: Vec<AiProposalEdge> = orphans
+        .into_iter()
+        .enumerate()
+        .map(|(idx, orphan_idx)| {
+            let best_parent = candidate_parents
+                .iter()
+                .copied()
+                .max_by(|&a, &b| {
+                    let (sa, _) = tfidf_cosine(&docs[orphan_idx], &docs[a], &idf);
+                    let (sb, _) = tfidf_cosine(&docs[orphan_idx], &docs[b], &idf);
+                    sa.partial_cmp(&sb).unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .unwrap_or(fallback_hub);
+            AiProposalEdge {
+                temp_id: format!("tmp_imp_{idx}"),
+                source_ref: graph.nodes[best_parent].id.clone(),
+                target_ref: graph.nodes[orphan_idx].id.clone(),
+                relation: limits::HIERARCHY_RELATION.to_string(),
+                label: None,
+                weight: Some(0.65),
+                props: Map::new(),
+            }
+        })
+        .collect();
+
+    let raw = AiGraphResponse {
+        nodes: Vec::new(),
+        edges,
+        removed_node_ids: Vec::new(),
+        removed_edge_ids: Vec::new(),
+        notes: Some(
+            "Connected standalone concepts to their most semantically similar parent nodes."
+                .to_string(),
+        ),
+    };
+    let (clean, warnings) = sanitize_assist_proposal(AssistAction::Improve, graph, raw);
+    Ok(LocalAssistOutput {
+        text: None,
+        proposal: Some(clean),
+        warnings,
+    })
+}
+
+fn expand_node_local(
+    graph: &KnowledgeGraph,
+    node_ids: &[String],
+) -> Result<LocalAssistOutput, AppError> {
+    let node_id = node_ids
+        .first()
+        .ok_or_else(|| AppError::validation("Select a node to expand"))?;
+    let node = graph
+        .nodes
+        .iter()
+        .find(|n| n.id == *node_id)
+        .ok_or_else(|| AppError::not_found("Selected node was not found"))?;
+    let summary = node.summary.as_deref().unwrap_or("").trim();
+    if summary.is_empty() {
+        return Err(AppError::validation(
+            "Add a description to this node to extract sub-concepts locally, or switch to Cloud AI for creative expansion.",
+        ));
+    }
+
+    let parent_stem = stem_phrase_key(&node.label);
+    let sentences = split_sentences_smart(summary);
+    let extracted = extract_prose_concepts(&sentences, Some(&node.label), &HashSet::new(), 6);
+
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    let mut stem_to_tid: HashMap<String, String> = HashMap::new();
+
+    for concept in extracted {
+        if concept.stem_key == parent_stem
+            || normalize_label_key(&concept.label) == normalize_label_key(&node.label)
+        {
+            continue;
+        }
+        let tid = format!("tmp_exp_{}", nodes.len());
+        stem_to_tid.insert(concept.stem_key.clone(), tid.clone());
+        let (rel, rel_lbl) = concept
+            .summary
+            .as_deref()
+            .and_then(detect_relation_cue)
+            .map(|(r, l)| (r, Some(l.to_string())))
+            .unwrap_or((limits::HIERARCHY_RELATION, None));
+        nodes.push(AiProposalNode {
+            temp_id: tid.clone(),
+            label: concept.label,
+            summary: concept.summary,
+            kind: concept.kind.to_string(),
+            props: Map::new(),
+            source_ids: node.source_ids.clone(),
+        });
+        edges.push(AiProposalEdge {
+            temp_id: format!("tmp_expe_{}", edges.len()),
+            source_ref: node.id.clone(),
+            target_ref: tid,
+            relation: rel.to_string(),
+            label: rel_lbl,
+            weight: Some(0.8),
+            props: Map::new(),
+        });
+    }
+
+    // Fallback for very short comma-separated summaries where RAKE yields nothing new.
+    if nodes.is_empty() {
+        for clause in split_clauses(summary).into_iter().take(5) {
+            let label = format_concept_label(&clause);
+            if label.is_empty() || normalize_label_key(&label) == normalize_label_key(&node.label) {
+                continue;
+            }
+            let tid = format!("tmp_exp_{}", nodes.len());
+            nodes.push(AiProposalNode {
+                temp_id: tid.clone(),
+                label,
+                summary: None,
+                kind: classify_concept_kind(&clause).to_string(),
+                props: Map::new(),
+                source_ids: node.source_ids.clone(),
+            });
+            edges.push(AiProposalEdge {
+                temp_id: format!("tmp_expe_{}", edges.len()),
+                source_ref: node.id.clone(),
+                target_ref: tid,
+                relation: limits::HIERARCHY_RELATION.to_string(),
+                label: None,
+                weight: Some(0.75),
+                props: Map::new(),
+            });
+        }
+    }
+
+    if nodes.is_empty() {
+        return Err(AppError::validation(
+            "Could not extract new sub-concepts locally. Switch to Cloud AI for creative expansion.",
+        ));
+    }
+
+    let raw = AiGraphResponse {
+        nodes,
+        edges,
+        removed_node_ids: Vec::new(),
+        removed_edge_ids: Vec::new(),
+        notes: Some(format!(
+            "Extracted {} sub-concepts from \"{}\".",
+            stem_to_tid.len().max(1),
+            node.label
+        )),
+    };
+    let (clean, warnings) = sanitize_assist_proposal(AssistAction::ExpandNode, graph, raw);
+    Ok(LocalAssistOutput {
+        text: None,
+        proposal: Some(clean),
+        warnings,
+    })
+}
+
+/// Detect whether an input segment is primarily structured (Markdown headings, nested lists,
+/// `Term: Definition` lines) or unstructured prose (paragraphs, transcripts, articles).
+fn is_structured_input(text: &str) -> bool {
+    let mut non_empty = 0usize;
+    let mut structured = 0usize;
+    for raw_line in text.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        non_empty += 1;
+        if parse_markdown_heading(trimmed).is_some()
+            || parse_indented_list_item(raw_line).is_some()
+            || parse_term_definition(trimmed).is_some()
+        {
+            structured += 1;
+        }
+    }
+    if non_empty == 0 {
+        return false;
+    }
+    structured >= 2 && (structured * 100 / non_empty) >= 35
 }
 
 fn build_segment_graph(
@@ -483,16 +765,251 @@ fn build_segment_graph(
     title_hint: Option<&str>,
     focus_terms: &HashSet<String>,
 ) -> AiGraphResponse {
+    if is_structured_input(text) {
+        build_structured_graph(text, title_hint, focus_terms)
+    } else {
+        build_prose_graph(text, title_hint, focus_terms)
+    }
+}
+
+/// Intelligent Prose Pipeline:
+/// Cleans text → extracts high-signal concepts (RAKE + Definitions + Proper Nouns) →
+/// elects a central root → clusters concepts into 3-5 balanced theme hubs →
+/// extracts typed semantic relation triples with verb labels → adds TF-IDF cross-links.
+fn build_prose_graph(
+    text: &str,
+    title_hint: Option<&str>,
+    focus_terms: &HashSet<String>,
+) -> AiGraphResponse {
+    let sentences = split_sentences_smart(text);
+    let word_count = text.split_whitespace().count();
+    let target_concepts = match word_count {
+        0..=60 => 7,
+        61..=160 => 11,
+        161..=350 => 15,
+        _ => 20,
+    };
+
+    let concepts = extract_prose_concepts(&sentences, title_hint, focus_terms, target_concepts);
+    if concepts.is_empty() {
+        // Ultra-short fallback: create a single clean concept node.
+        let label = title_hint
+            .map(format_concept_label)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format_concept_label(text));
+        if label.is_empty() {
+            return AiGraphResponse {
+                nodes: Vec::new(),
+                edges: Vec::new(),
+                removed_node_ids: Vec::new(),
+                removed_edge_ids: Vec::new(),
+                notes: None,
+            };
+        }
+        return AiGraphResponse {
+            nodes: vec![AiProposalNode {
+                temp_id: "tmp_n0".to_string(),
+                label,
+                summary: Some(truncate_sentence(text, limits::NODE_SUMMARY_MAX)),
+                kind: classify_concept_kind(text).to_string(),
+                props: Map::new(),
+                source_ids: Vec::new(),
+            }],
+            edges: Vec::new(),
+            removed_node_ids: Vec::new(),
+            removed_edge_ids: Vec::new(),
+            notes: Some("Extracted locally with WeivGraph Local Engine v2.".to_string()),
+        };
+    }
+
+    let mut nodes: Vec<AiProposalNode> = Vec::new();
+    let mut edges: Vec<AiProposalEdge> = Vec::new();
+    let mut stem_to_tid: HashMap<String, String> = HashMap::new();
+
+    // 1. Determine root concept (prefer a clean title_hint; otherwise promote top concept).
+    let root_tid: String;
+    let root_stem: String;
+    let clean_title = title_hint
+        .map(format_concept_label)
+        .filter(|t| !t.is_empty() && is_valid_concept_phrase(t));
+
+    if let Some(title) = clean_title {
+        let t_stem = stem_phrase_key(&title);
+        if let Some(existing_idx) = concepts.iter().position(|c| c.stem_key == t_stem) {
+            let c = &concepts[existing_idx];
+            root_tid = "tmp_n0".to_string();
+            root_stem = c.stem_key.clone();
+            nodes.push(AiProposalNode {
+                temp_id: root_tid.clone(),
+                label: c.label.clone(),
+                summary: c.summary.clone(),
+                kind: c.kind.to_string(),
+                props: Map::new(),
+                source_ids: Vec::new(),
+            });
+            stem_to_tid.insert(root_stem.clone(), root_tid.clone());
+        } else {
+            root_tid = "tmp_n0".to_string();
+            root_stem = t_stem;
+            let lead_summary = sentences
+                .first()
+                .map(|s| truncate_sentence(s, limits::NODE_SUMMARY_MAX));
+            nodes.push(AiProposalNode {
+                temp_id: root_tid.clone(),
+                label: title,
+                summary: lead_summary,
+                kind: "concept".to_string(),
+                props: Map::new(),
+                source_ids: Vec::new(),
+            });
+            stem_to_tid.insert(root_stem.clone(), root_tid.clone());
+        }
+    } else {
+        let top = &concepts[0];
+        root_tid = "tmp_n0".to_string();
+        root_stem = top.stem_key.clone();
+        nodes.push(AiProposalNode {
+            temp_id: root_tid.clone(),
+            label: top.label.clone(),
+            summary: top.summary.clone(),
+            kind: top.kind.to_string(),
+            props: Map::new(),
+            source_ids: Vec::new(),
+        });
+        stem_to_tid.insert(root_stem.clone(), root_tid.clone());
+    }
+
+    // 2. Add remaining extracted concepts.
+    let mut concept_tids: Vec<String> = Vec::with_capacity(concepts.len());
+    for c in &concepts {
+        if let Some(existing) = stem_to_tid.get(&c.stem_key) {
+            concept_tids.push(existing.clone());
+            continue;
+        }
+        let tid = format!("tmp_n{}", nodes.len());
+        nodes.push(AiProposalNode {
+            temp_id: tid.clone(),
+            label: c.label.clone(),
+            summary: c.summary.clone(),
+            kind: c.kind.to_string(),
+            props: Map::new(),
+            source_ids: Vec::new(),
+        });
+        stem_to_tid.insert(c.stem_key.clone(), tid.clone());
+        concept_tids.push(tid);
+    }
+
+    // 3. Build balanced 3-level hierarchy: Root -> Theme Hubs -> Child Concepts.
+    let (hubs, parent_map) = cluster_concepts_into_themes(&concepts, Some(&root_stem));
+    let mut has_parent: HashSet<String> = HashSet::new();
+    has_parent.insert(root_tid.clone());
+
+    for &hub_idx in &hubs {
+        let hub_tid = &concept_tids[hub_idx];
+        if hub_tid != &root_tid && has_parent.insert(hub_tid.clone()) {
+            edges.push(AiProposalEdge {
+                temp_id: format!("tmp_e{}", edges.len()),
+                source_ref: root_tid.clone(),
+                target_ref: hub_tid.clone(),
+                relation: limits::HIERARCHY_RELATION.to_string(),
+                label: None,
+                weight: Some(0.85),
+                props: Map::new(),
+            });
+        }
+    }
+
+    for (child_idx, hub_idx) in parent_map {
+        let child_tid = &concept_tids[child_idx];
+        let hub_tid = &concept_tids[hub_idx];
+        if child_tid != hub_tid && has_parent.insert(child_tid.clone()) {
+            edges.push(AiProposalEdge {
+                temp_id: format!("tmp_e{}", edges.len()),
+                source_ref: hub_tid.clone(),
+                target_ref: child_tid.clone(),
+                relation: limits::HIERARCHY_RELATION.to_string(),
+                label: None,
+                weight: Some(0.75),
+                props: Map::new(),
+            });
+        }
+    }
+
+    // 4. Add typed semantic relation triples extracted from prose sentences!
+    let triples = extract_semantic_relations(&sentences, &concepts);
+    for triple in triples {
+        let (Some(src), Some(dst)) = (
+            stem_to_tid.get(&triple.source_key),
+            stem_to_tid.get(&triple.target_key),
+        ) else {
+            continue;
+        };
+        if src == dst {
+            continue;
+        }
+        // Keep hierarchy single-parent & acyclic: demote extra `parent_of` triples to `related_to`.
+        let rel = if triple.relation == limits::HIERARCHY_RELATION && has_parent.contains(dst) {
+            "related_to"
+        } else {
+            if triple.relation == limits::HIERARCHY_RELATION {
+                has_parent.insert(dst.clone());
+            }
+            triple.relation
+        };
+        if !edges
+            .iter()
+            .any(|e| e.source_ref == *src && e.target_ref == *dst && e.relation == rel)
+        {
+            edges.push(AiProposalEdge {
+                temp_id: format!("tmp_et{}", edges.len()),
+                source_ref: src.clone(),
+                target_ref: dst.clone(),
+                relation: rel.to_string(),
+                label: Some(triple.label.to_string()),
+                weight: Some(triple.weight),
+                props: Map::new(),
+            });
+        }
+    }
+
+    // 5. Add [[WikiLinks]] and subtle TF-IDF cross-branch semantic links.
+    add_wikilink_edges(text, &nodes, &mut edges);
+    add_tfidf_cross_edges(&nodes, &mut edges, 6);
+
+    let notes = Some(format!(
+        "Extracted {} key concepts and {} relationships offline (Local Engine v2).",
+        nodes.len(),
+        edges.len()
+    ));
+    AiGraphResponse {
+        nodes,
+        edges,
+        removed_node_ids: Vec::new(),
+        removed_edge_ids: Vec::new(),
+        notes,
+    }
+}
+
+/// Indentation-aware Structured Parser for Markdown headings, nested bullet trees,
+/// slide outlines, and `Term: Definition` notes — with prose concept extraction for
+/// any long narrative paragraphs embedded inside sections.
+fn build_structured_graph(
+    text: &str,
+    title_hint: Option<&str>,
+    focus_terms: &HashSet<String>,
+) -> AiGraphResponse {
     let mut nodes: Vec<AiProposalNode> = Vec::new();
     let mut edges: Vec<AiProposalEdge> = Vec::new();
     let mut heading_stack: Vec<(usize, String)> = Vec::new();
+    // Tracks `(indent_columns, node_temp_id)` for nested bullet lists under the current heading.
+    let mut list_stack: Vec<(usize, String)> = Vec::new();
     let mut root_id: Option<String> = None;
 
     let mut add_node = |label: String, summary: Option<String>, kind: &str| -> Option<String> {
         if nodes.len() >= MAX_NODES_PER_SEGMENT {
             return None;
         }
-        let cleaned = clean_label(&label);
+        let cleaned = format_concept_label(&label);
         if cleaned.is_empty() {
             return None;
         }
@@ -505,12 +1022,7 @@ fn build_segment_graph(
             temp_id: tid.clone(),
             label: cleaned,
             summary: summary
-                .map(|s| {
-                    s.trim()
-                        .chars()
-                        .take(limits::NODE_SUMMARY_MAX)
-                        .collect::<String>()
-                })
+                .map(|s| truncate_sentence(&s, limits::NODE_SUMMARY_MAX))
                 .filter(|s| !s.is_empty()),
             kind: kind.to_string(),
             props: Map::new(),
@@ -565,25 +1077,34 @@ fn build_segment_graph(
         }
         let para = buf.join(" ");
         buf.clear();
-        let sentences = split_sentences(&para);
-        for sentence in sentences {
-            let trimmed = sentence.trim();
-            if trimmed.chars().count() < 6 {
-                continue;
-            }
-            // If focus terms are given and we already have several nodes, prioritize relevant sentences.
-            if !focus_terms.is_empty() && root_id.is_some() {
-                let stoks = significant_tokens(trimmed);
-                if stoks.is_disjoint(focus_terms) && trimmed.chars().count() > 140 {
-                    continue;
+        let sentences = split_sentences_smart(&para);
+        // Extract up to 4 crisp concepts from this paragraph instead of dumping raw sentences!
+        let concepts = extract_prose_concepts(&sentences, None, focus_terms, 4);
+        if concepts.is_empty() {
+            let (label, summary) = extract_concise_item(&para);
+            if let Some(nid) = add_node(label, summary, classify_concept_kind(&para)) {
+                if let Some((_, parent)) = heading_stack.last() {
+                    let (rel, lbl) = detect_relation_cue(&para)
+                        .map(|(r, l)| (r, Some(l.to_string())))
+                        .unwrap_or((limits::HIERARCHY_RELATION, None));
+                    link_edge(parent, &nid, rel, lbl);
+                } else {
+                    *root_id = Some(nid.clone());
+                    heading_stack.push((1, nid));
                 }
             }
-            let (label, summary) = extract_label_and_summary(trimmed);
-            let kind = classify_kind(trimmed);
-            let relation = detect_relation(trimmed);
-            if let Some(nid) = add_node(label, summary, kind) {
+            return;
+        }
+        for c in concepts {
+            if let Some(nid) = add_node(c.label, c.summary.clone(), c.kind) {
+                let (rel, lbl) = c
+                    .summary
+                    .as_deref()
+                    .and_then(detect_relation_cue)
+                    .map(|(r, l)| (r, Some(l.to_string())))
+                    .unwrap_or((limits::HIERARCHY_RELATION, None));
                 if let Some((_, parent)) = heading_stack.last() {
-                    link_edge(parent, &nid, relation, None);
+                    link_edge(parent, &nid, rel, lbl);
                 } else {
                     *root_id = Some(nid.clone());
                     heading_stack.push((1, nid));
@@ -605,18 +1126,6 @@ fn build_segment_graph(
             continue;
         }
 
-        // Skip PDF page markers like "[Page 1]" or treat them as subtle section dividers
-        if line.starts_with("[Page ") && line.ends_with(']') {
-            flush_paragraph(
-                &mut paragraph_buf,
-                &mut heading_stack,
-                &mut root_id,
-                &mut add_node,
-                &mut link_edge,
-            );
-            continue;
-        }
-
         // 1. Markdown headings (# .. ######)
         if let Some((level, heading_text)) = parse_markdown_heading(line) {
             flush_paragraph(
@@ -626,6 +1135,7 @@ fn build_segment_graph(
                 &mut add_node,
                 &mut link_edge,
             );
+            list_stack.clear();
             while heading_stack.last().is_some_and(|(lvl, _)| *lvl >= level) {
                 heading_stack.pop();
             }
@@ -642,8 +1152,8 @@ fn build_segment_graph(
             continue;
         }
 
-        // 2. Bullet or numbered list items
-        if let Some(item_text) = parse_list_item(line) {
+        // 2. Indentation-preserving bullet or numbered list items!
+        if let Some((indent, item_text)) = parse_indented_list_item(raw_line) {
             flush_paragraph(
                 &mut paragraph_buf,
                 &mut heading_stack,
@@ -651,16 +1161,25 @@ fn build_segment_graph(
                 &mut add_node,
                 &mut link_edge,
             );
-            let (label, summary) = extract_label_and_summary(item_text);
-            let kind = classify_kind(item_text);
-            let relation = detect_relation(item_text);
+            while list_stack.last().is_some_and(|(ind, _)| *ind >= indent) {
+                list_stack.pop();
+            }
+            let (label, summary) = extract_concise_item(item_text);
+            let kind = classify_concept_kind(item_text);
+            let (rel, rel_lbl) = detect_relation_cue(item_text)
+                .map(|(r, l)| (r, Some(l.to_string())))
+                .unwrap_or((limits::HIERARCHY_RELATION, None));
+
             if let Some(nid) = add_node(label, summary, kind) {
-                if let Some((_, parent)) = heading_stack.last() {
-                    link_edge(parent, &nid, relation, None);
+                if let Some((_, parent_bullet)) = list_stack.last() {
+                    link_edge(parent_bullet, &nid, rel, rel_lbl);
+                } else if let Some((_, parent_heading)) = heading_stack.last() {
+                    link_edge(parent_heading, &nid, rel, rel_lbl);
                 } else {
                     root_id = Some(nid.clone());
-                    heading_stack.push((1, nid));
+                    heading_stack.push((1, nid.clone()));
                 }
+                list_stack.push((indent, nid));
             }
             continue;
         }
@@ -674,11 +1193,14 @@ fn build_segment_graph(
                 &mut add_node,
                 &mut link_edge,
             );
-            let kind = classify_kind(def);
-            let relation = detect_relation(def);
+            list_stack.clear();
+            let kind = classify_concept_kind(def);
+            let (rel, rel_lbl) = detect_relation_cue(def)
+                .map(|(r, l)| (r, Some(l.to_string())))
+                .unwrap_or((limits::HIERARCHY_RELATION, None));
             if let Some(nid) = add_node(term.to_string(), Some(def.to_string()), kind) {
                 if let Some((_, parent)) = heading_stack.last() {
-                    link_edge(parent, &nid, relation, None);
+                    link_edge(parent, &nid, rel, rel_lbl);
                 } else {
                     root_id = Some(nid.clone());
                     heading_stack.push((1, nid));
@@ -687,8 +1209,9 @@ fn build_segment_graph(
             continue;
         }
 
-        // 4. Short standalone title-like line (e.g. PDF section header)
+        // 4. Short standalone section header line
         if paragraph_buf.is_empty() && looks_like_section_header(line) {
+            list_stack.clear();
             let level = if root_id.is_none() { 1 } else { 2 };
             while heading_stack.last().is_some_and(|(lvl, _)| *lvl >= level) {
                 heading_stack.pop();
@@ -717,16 +1240,21 @@ fn build_segment_graph(
         &mut link_edge,
     );
 
-    // 5. Add clean cross-branch `related_to` edges for [[WikiLinks]] and shared key terms
+    // 5. Enrich structured graph with [[WikiLinks]] and TF-IDF semantic cross-edges
     add_wikilink_edges(text, &nodes, &mut edges);
-    add_shared_term_edges(&nodes, &mut edges);
+    add_tfidf_cross_edges(&nodes, &mut edges, MAX_LOCAL_CROSS_EDGES);
 
+    let notes = Some(format!(
+        "Structured {} concepts and {} links offline (Local Engine v2).",
+        nodes.len(),
+        edges.len()
+    ));
     AiGraphResponse {
         nodes,
         edges,
         removed_node_ids: Vec::new(),
         removed_edge_ids: Vec::new(),
-        notes: Some("Generated instantaneously offline using WeivGraph Local Engine.".to_string()),
+        notes,
     }
 }
 
@@ -761,18 +1289,22 @@ fn add_wikilink_edges(text: &str, nodes: &[AiProposalNode], edges: &mut Vec<AiPr
                 target_ref: pair[1].to_string(),
                 relation: "related_to".to_string(),
                 label: Some("references".to_string()),
-                weight: Some(0.7),
+                weight: Some(0.75),
                 props: Map::new(),
             });
         }
     }
 }
 
-fn add_shared_term_edges(nodes: &[AiProposalNode], edges: &mut Vec<AiProposalEdge>) {
+fn add_tfidf_cross_edges(
+    nodes: &[AiProposalNode],
+    edges: &mut Vec<AiProposalEdge>,
+    max_edges: usize,
+) {
     if nodes.len() < 3 {
         return;
     }
-    let tokens: Vec<HashSet<String>> = nodes
+    let docs: Vec<Vec<String>> = nodes
         .iter()
         .map(|n| {
             let mut text = n.label.clone();
@@ -780,16 +1312,14 @@ fn add_shared_term_edges(nodes: &[AiProposalNode], edges: &mut Vec<AiProposalEdg
                 text.push(' ');
                 text.push_str(s);
             }
-            significant_tokens(&text)
+            stemmed_tokens(&text)
         })
         .collect();
+    let idf = build_idf(&docs);
 
-    let mut added = 0usize;
+    let mut scored: Vec<(f64, usize, usize, &'static str, String)> = Vec::new();
     for i in 1..nodes.len() {
         for j in (i + 1)..nodes.len() {
-            if added >= MAX_LOCAL_CROSS_EDGES {
-                return;
-            }
             let a = &nodes[i].temp_id;
             let b = &nodes[j].temp_id;
             let already_linked = edges.iter().any(|e| {
@@ -799,26 +1329,33 @@ fn add_shared_term_edges(nodes: &[AiProposalNode], edges: &mut Vec<AiProposalEdg
             if already_linked {
                 continue;
             }
-            let overlap: Vec<&String> = tokens[i].intersection(&tokens[j]).collect();
-            if overlap.len() >= 2 {
-                let shared = overlap
-                    .iter()
-                    .take(2)
-                    .map(|s| s.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                edges.push(AiProposalEdge {
-                    temp_id: format!("tmp_er{}", edges.len()),
-                    source_ref: a.clone(),
-                    target_ref: b.clone(),
-                    relation: "related_to".to_string(),
-                    label: Some(shared),
-                    weight: Some(0.5),
-                    props: Map::new(),
-                });
-                added += 1;
+            let (sim, top_terms) = tfidf_cosine(&docs[i], &docs[j], &idf);
+            if sim >= 0.28 && !top_terms.is_empty() {
+                let ctx = format!(
+                    "{} {}",
+                    nodes[i].summary.as_deref().unwrap_or(""),
+                    nodes[j].summary.as_deref().unwrap_or("")
+                );
+                let (rel, lbl) = detect_relation_cue(&ctx)
+                    .filter(|(r, _)| *r != limits::HIERARCHY_RELATION)
+                    .map(|(r, l)| (r, l.to_string()))
+                    .unwrap_or(("related_to", top_terms.join(", ")));
+                scored.push((sim, i, j, rel, lbl));
             }
         }
+    }
+    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+
+    for (sim, i, j, rel, lbl) in scored.into_iter().take(max_edges) {
+        edges.push(AiProposalEdge {
+            temp_id: format!("tmp_er{}", edges.len()),
+            source_ref: nodes[i].temp_id.clone(),
+            target_ref: nodes[j].temp_id.clone(),
+            relation: rel.to_string(),
+            label: Some(lbl),
+            weight: Some((sim.min(1.0) * 0.8).max(0.45)),
+            props: Map::new(),
+        });
     }
 }
 
@@ -833,12 +1370,29 @@ fn parse_markdown_heading(line: &str) -> Option<(usize, &str)> {
     None
 }
 
-fn parse_list_item(line: &str) -> Option<&str> {
+/// Parses a bullet or numbered list item while preserving its leading indentation column count.
+fn parse_indented_list_item(raw_line: &str) -> Option<(usize, &str)> {
+    let mut indent = 0usize;
+    let mut byte_idx = 0usize;
+    for ch in raw_line.chars() {
+        match ch {
+            ' ' => {
+                indent += 1;
+                byte_idx += 1;
+            }
+            '\t' => {
+                indent += 4;
+                byte_idx += 1;
+            }
+            _ => break,
+        }
+    }
+    let line = &raw_line[byte_idx..];
     for prefix in ["- ", "* ", "• ", "▪ ", "+ "] {
         if let Some(rest) = line.strip_prefix(prefix) {
             let trimmed = rest.trim();
             if !trimmed.is_empty() {
-                return Some(trimmed);
+                return Some((indent, trimmed));
             }
         }
     }
@@ -851,7 +1405,7 @@ fn parse_list_item(line: &str) -> Option<&str> {
         {
             let trimmed = rest.trim();
             if !trimmed.is_empty() {
-                return Some(trimmed);
+                return Some((indent, trimmed));
             }
         }
     }
@@ -864,8 +1418,8 @@ fn parse_term_definition(line: &str) -> Option<(&str, &str)> {
             let clean_left = left.trim().trim_matches('*').trim_matches('_').trim();
             let clean_right = right.trim();
             let words = clean_left.split_whitespace().count();
-            if (1..=7).contains(&words)
-                && clean_left.chars().count() <= 64
+            if (1..=6).contains(&words)
+                && clean_left.chars().count() <= 56
                 && clean_right.chars().count() >= 4
                 && !clean_left.contains("http")
             {
@@ -888,118 +1442,30 @@ fn looks_like_section_header(line: &str) -> bool {
     first.is_uppercase() || first.is_ascii_digit()
 }
 
-fn extract_label_and_summary(raw: &str) -> (String, Option<String>) {
+/// Extract a crisp concept label + optional detail summary from a single list item or clause.
+fn extract_concise_item(raw: &str) -> (String, Option<String>) {
     let cleaned = raw.trim().trim_matches('*').trim();
     if let Some((term, def)) = parse_term_definition(cleaned) {
-        return (clean_label(term), Some(def.to_string()));
+        return (format_concept_label(term), Some(def.to_string()));
+    }
+    if let Some((term, def)) = mine_sentence_definition(cleaned) {
+        return (term, Some(def));
     }
     let words: Vec<&str> = cleaned.split_whitespace().collect();
-    if words.len() <= 7 && cleaned.chars().count() <= 58 {
-        return (clean_label(cleaned), None);
+    if words.len() <= 6 && cleaned.chars().count() <= 52 {
+        return (format_concept_label(cleaned), None);
     }
-    // Derive a concise title phrase from the first clause or first 5-6 meaningful words.
-    let first_clause = cleaned
-        .split([':', ';', '—', '–', ','])
+    // Use NLP keyphrase extraction to pick the single best concept title for a long bullet!
+    let sents = vec![cleaned.to_string()];
+    if let Some(top) = extract_prose_concepts(&sents, None, &HashSet::new(), 1)
+        .into_iter()
         .next()
-        .unwrap_or(cleaned)
-        .trim();
-    let label = if first_clause.split_whitespace().count() <= 7
-        && first_clause.chars().count() >= 4
-        && first_clause.chars().count() <= 58
     {
-        clean_label(first_clause)
-    } else {
-        clean_label(&words.iter().take(6).copied().collect::<Vec<_>>().join(" "))
-    };
-    (label, Some(cleaned.to_string()))
-}
-
-fn clean_label(input: &str) -> String {
-    let stripped = input
-        .replace("**", "")
-        .replace("__", "")
-        .replace('`', "")
-        .replace("[[", "")
-        .replace("]]", "");
-    let trimmed = stripped
-        .trim()
-        .trim_end_matches(['.', ':', ';', ','])
-        .trim();
-    trimmed.chars().take(limits::NODE_LABEL_MAX).collect()
-}
-
-fn classify_kind(text: &str) -> &'static str {
-    let lower = text.to_ascii_lowercase();
-    let has_year = text
-        .split(|c: char| !c.is_ascii_digit())
-        .any(|tok| tok.len() == 4 && tok.parse::<u32>().is_ok_and(|y| (1700..=2100).contains(&y)));
-    if has_year
-        || lower.contains("discovered in")
-        || lower.contains("launched in")
-        || lower.contains("founded in")
-        || lower.contains("occurred")
-    {
-        return "event";
+        return (top.label, Some(cleaned.to_string()));
     }
-    let has_metric = text.contains('%')
-        || lower.contains("million")
-        || lower.contains("billion")
-        || text.chars().any(|c| c.is_ascii_digit());
-    if has_metric {
-        return "fact";
-    }
-    "concept"
-}
-
-fn detect_relation(text: &str) -> &'static str {
-    let lower = text.to_ascii_lowercase();
-    if lower.contains("for example")
-        || lower.contains("such as")
-        || lower.contains("e.g.")
-        || lower.contains("example of")
-    {
-        return "example_of";
-    }
-    if lower.contains("however")
-        || lower.contains("contradicts")
-        || lower.contains("unlike ")
-        || lower.contains("opposes")
-        || lower.contains(" vs ")
-        || lower.contains(" versus ")
-    {
-        return "contradicts";
-    }
-    if lower.contains("supports")
-        || lower.contains("proves")
-        || lower.contains("evidence")
-        || lower.contains("confirms")
-    {
-        return "supports";
-    }
-    if lower.contains("derived from")
-        || lower.contains("results in")
-        || lower.contains("leads to")
-        || lower.contains("causes ")
-    {
-        return "derived_from";
-    }
-    limits::HIERARCHY_RELATION
-}
-
-fn split_sentences(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    for ch in text.chars() {
-        cur.push(ch);
-        if matches!(ch, '.' | '!' | '?') && cur.chars().count() >= 18 {
-            out.push(cur.trim().to_string());
-            cur.clear();
-        }
-    }
-    if !cur.trim().is_empty() {
-        out.push(cur.trim().to_string());
-    }
-    out
+    let fallback =
+        format_concept_label(&words.iter().take(5).copied().collect::<Vec<_>>().join(" "));
+    (fallback, Some(cleaned.to_string()))
 }
 
 fn split_clauses(text: &str) -> Vec<String> {
@@ -1020,29 +1486,6 @@ fn split_clauses(text: &str) -> Vec<String> {
     items
 }
 
-fn first_sentence(text: &str, max_chars: usize) -> String {
-    let first = split_sentences(text)
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| text.to_string());
-    first.chars().take(max_chars).collect()
-}
-
-fn significant_tokens(text: &str) -> HashSet<String> {
-    const STOP: &[&str] = &[
-        "the", "and", "for", "with", "that", "this", "from", "into", "onto", "over", "under",
-        "about", "above", "below", "between", "through", "during", "before", "after", "while",
-        "where", "which", "their", "there", "these", "those", "being", "have", "has", "had",
-        "will", "would", "could", "should", "what", "when", "than", "then", "also", "only", "more",
-        "most", "some", "such", "very", "each", "other", "your", "they", "them", "been", "were",
-        "make", "used", "uses", "using", "based", "concept", "node",
-    ];
-    text.split(|c: char| !c.is_alphanumeric())
-        .map(str::to_ascii_lowercase)
-        .filter(|tok| tok.len() >= 4 && !STOP.contains(&tok.as_str()))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1050,12 +1493,14 @@ mod tests {
     use crate::db::model::ConceptNode;
 
     #[test]
-    fn generates_hierarchical_graph_from_markdown_and_term_definitions() {
+    fn generates_hierarchical_graph_from_markdown_and_nested_bullets() {
         let md = "\
 # Photosynthesis
 
 ## Light Reactions
 - Chlorophyll: Green pigment that absorbs photons in thylakoid membranes.
+  - Photosystem II: Splits water molecules and releases oxygen.
+  - Photosystem I: Produces NADPH for the Calvin Cycle.
 - ATP Synthesis: Produces energy molecules for the next stage.
 
 ## Calvin Cycle
@@ -1073,14 +1518,24 @@ mod tests {
         .unwrap();
 
         assert!(warnings.is_empty());
-        assert!(proposal.nodes.len() >= 5);
-        assert!(proposal.nodes.iter().any(|n| n.label == "Photosynthesis"));
-        assert!(proposal.nodes.iter().any(|n| n.label == "Chlorophyll"));
-        assert!(proposal
+        assert!(proposal.nodes.len() >= 7);
+        let chloro = proposal
             .nodes
             .iter()
-            .all(|n| n.source_ids == vec!["22222222-2222-4222-8222-222222222222"]));
-        assert!(proposal.edges.iter().any(|e| e.relation == "parent_of"));
+            .find(|n| n.label == "Chlorophyll")
+            .expect("Chlorophyll node");
+        let ps2 = proposal
+            .nodes
+            .iter()
+            .find(|n| n.label == "Photosystem II")
+            .expect("nested bullet node");
+        assert!(
+            proposal
+                .edges
+                .iter()
+                .any(|e| e.source_ref == chloro.temp_id && e.target_ref == ps2.temp_id),
+            "nested bullet must attach under parent bullet Chlorophyll, not flatten to heading"
+        );
         assert!(proposal.edges.iter().any(|e| e.relation == "example_of"));
 
         let serialized = serde_json::to_string(&proposal).unwrap();
@@ -1088,7 +1543,53 @@ mod tests {
     }
 
     #[test]
-    fn local_assist_finds_shared_term_relations_and_simplifies_duplicates() {
+    fn generates_clustered_semantic_graph_from_unstructured_prose() {
+        let prose = "\
+Modern Transformers use self-attention to model long-range dependencies across sequences. \
+Unlike RNNs, Transformers process tokens in parallel, which accelerates training on GPUs. \
+Self-attention computes query, key, and value projections for every token. \
+Positional encoding injects token order information and enables sequence awareness. \
+Layer normalization stabilizes gradients and improves convergence speed. \
+Vanishing gradients are a core limitation that causes slow learning in deep RNNs. \
+FlashAttention optimizes memory bandwidth and reduces GPU HBM traffic during training.";
+
+        let (proposal, warnings) = generate_local_graph(
+            &[LocalSegment {
+                source_id: Some("33333333-3333-4333-8333-333333333333".to_string()),
+                title: Some("Transformer Architecture".to_string()),
+                text: prose.to_string(),
+            }],
+            None,
+        )
+        .unwrap();
+
+        assert!(warnings.is_empty());
+        assert!(
+            (6..=20).contains(&proposal.nodes.len()),
+            "expected concise high-signal concept count, got {}",
+            proposal.nodes.len()
+        );
+        // Every node label should be a crisp concept phrase, never a raw truncated sentence!
+        for node in &proposal.nodes {
+            assert!(
+                node.label.split_whitespace().count() <= 6,
+                "label too verbose: {:?}",
+                node.label
+            );
+        }
+        // Should have both hierarchical clustering (`parent_of`) and typed semantic edges!
+        assert!(proposal.edges.iter().any(|e| e.relation == "parent_of"));
+        assert!(proposal
+            .edges
+            .iter()
+            .any(|e| e.relation != "parent_of" && e.label.is_some()));
+
+        let serialized = serde_json::to_string(&proposal).unwrap();
+        parse_model_graph(&serialized).expect("prose proposal passes strict schema validation");
+    }
+
+    #[test]
+    fn local_assist_finds_relations_simplifies_near_duplicates_and_improves_semantically() {
         let project_id = "11111111-1111-4111-8111-111111111111".to_string();
         let n1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1".to_string();
         let n2 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2".to_string();
@@ -1113,15 +1614,16 @@ mod tests {
                 mk(
                     &n1,
                     "Transformer Attention",
-                    "Self-attention weights neural sequence tokens",
+                    "Self-attention weights neural sequence tokens and improves context modeling",
                 ),
                 mk(
                     &n2,
                     "Neural Sequence Encoder",
-                    "Encodes sequence tokens with self-attention",
+                    "Encodes sequence tokens using Transformer Attention layers",
                 ),
-                mk(&n3, "Transformer Attention", "Duplicate entry"),
-                mk(&n4, "Tokenizer", "Splits text"),
+                // Near-duplicate plural form!
+                mk(&n3, "Transformer Attentions", "Short dup"),
+                mk(&n4, "Tokenizer", "Splits text into subword tokens"),
             ],
             edges: Vec::new(),
             layouts: Vec::new(),
