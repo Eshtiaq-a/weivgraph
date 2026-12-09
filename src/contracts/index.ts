@@ -114,6 +114,8 @@ export {
   captureModeSchema,
   captureScreenshotRequestSchema,
   captureScreenshotResultSchema,
+  clipboardInputResultSchema,
+  clipboardReadInputRequestSchema,
   exportSaveImageRequestSchema,
   exportSaveImageResultSchema,
   menuActionSchema,
@@ -130,6 +132,7 @@ export type {
   AssistAction,
   CaptureMode,
   CaptureScreenshotResult,
+  ClipboardInputResult,
   MenuAction,
   SourcePreview,
 } from "./assist";

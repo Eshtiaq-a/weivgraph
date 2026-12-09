@@ -32,6 +32,7 @@ describe("Tauri command catalog", () => {
       "source_import_bytes",
       "source_pick_and_import",
       "capture_screenshot",
+      "clipboard_read_input",
       "source_list",
       "source_preview",
       "source_delete",

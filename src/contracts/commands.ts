@@ -23,6 +23,8 @@ import {
   aiProposalOutcomeSchema,
   captureScreenshotRequestSchema,
   captureScreenshotResultSchema,
+  clipboardInputResultSchema,
+  clipboardReadInputRequestSchema,
   exportSaveImageRequestSchema,
   exportSaveImageResultSchema,
   sourceImportBytesRequestSchema,
@@ -60,6 +62,7 @@ export const TAURI_COMMANDS = {
   sourceImportBytes: "source_import_bytes",
   sourcePickAndImport: "source_pick_and_import",
   captureScreenshot: "capture_screenshot",
+  clipboardReadInput: "clipboard_read_input",
   sourceList: "source_list",
   sourcePreview: "source_preview",
   sourceDelete: "source_delete",
@@ -100,6 +103,7 @@ export const IMPLEMENTED_COMMANDS = [
   "source_import_bytes",
   "source_pick_and_import",
   "capture_screenshot",
+  "clipboard_read_input",
   "source_list",
   "source_preview",
   "source_delete",
@@ -322,6 +326,10 @@ export interface CommandMap {
   capture_screenshot: {
     request: z.infer<typeof captureScreenshotRequestSchema>;
     response: z.infer<typeof captureScreenshotResultSchema>;
+  };
+  clipboard_read_input: {
+    request: z.infer<typeof clipboardReadInputRequestSchema>;
+    response: z.infer<typeof clipboardInputResultSchema>;
   };
   source_list: { request: z.infer<typeof projectIdRequestSchema>; response: Source[] };
   source_preview: {

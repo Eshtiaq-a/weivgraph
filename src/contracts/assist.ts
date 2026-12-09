@@ -28,6 +28,19 @@ export const captureScreenshotResultSchema = z
   .strict();
 export type CaptureScreenshotResult = z.infer<typeof captureScreenshotResultSchema>;
 
+export const clipboardReadInputRequestSchema = z
+  .object({ projectId: z.string().uuid() })
+  .strict();
+
+export const clipboardInputResultSchema = z
+  .object({
+    kind: z.enum(["image", "text", "empty"]),
+    result: ingestionResultSchema.nullable(),
+    text: z.string().nullable(),
+  })
+  .strict();
+export type ClipboardInputResult = z.infer<typeof clipboardInputResultSchema>;
+
 export const IMPORTABLE_EXTENSIONS = ["txt", "md", "markdown", "pdf", "png", "jpg", "jpeg", "webp"] as const;
 
 /** Clipboard or in-memory file bytes (base64, no data: prefix). */

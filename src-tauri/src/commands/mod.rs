@@ -21,7 +21,7 @@ pub use ai::{
     ai_test_gemini_connection, ai_test_nim_connection,
 };
 pub use app_info::get_app_info;
-pub use capture::{capture_screenshot, export_save_image};
+pub use capture::{capture_screenshot, clipboard_read_input, export_save_image};
 pub use graph::{graph_apply_patch, graph_get, graph_redo, graph_undo};
 pub use projects::{
     project_create, project_delete, project_list, project_open, project_rename,

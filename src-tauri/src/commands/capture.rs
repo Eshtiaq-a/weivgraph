@@ -106,6 +106,147 @@ pub struct ExportSaveImageResult {
     pub path: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ClipboardReadRequest {
+    project_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardInputResult {
+    pub kind: String,
+    pub result: Option<IngestionResult>,
+    pub text: Option<String>,
+}
+
+pub enum RawClipboard {
+    PngBytes(Vec<u8>),
+    Text(String),
+    Empty,
+}
+
+pub trait ClipboardReader: Send + Sync {
+    fn read(&self, temp_dir: &Path) -> Result<RawClipboard, AppError>;
+}
+
+pub struct SystemClipboardReader;
+
+impl ClipboardReader for SystemClipboardReader {
+    #[cfg(target_os = "macos")]
+    fn read(&self, temp_dir: &Path) -> Result<RawClipboard, AppError> {
+        if let Some(png) = read_macos_clipboard_png(temp_dir)? {
+            return Ok(RawClipboard::PngBytes(png));
+        }
+        if let Some(text) = read_macos_clipboard_text()? {
+            return Ok(RawClipboard::Text(text));
+        }
+        Ok(RawClipboard::Empty)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn read(&self, _temp_dir: &Path) -> Result<RawClipboard, AppError> {
+        Ok(RawClipboard::Empty)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn read_macos_clipboard_png(temp_dir: &Path) -> Result<Option<Vec<u8>>, AppError> {
+    std::fs::create_dir_all(temp_dir)
+        .map_err(|err| AppError::io(format!("clipboard temp dir: {err}")))?;
+    let png_path = temp_dir.join(format!("clip-{}.png", uuid::Uuid::new_v4()));
+    let png_str = png_path
+        .to_str()
+        .ok_or_else(|| AppError::io("clipboard temp path not UTF-8"))?;
+
+    let png_script = format!(
+        "try\n\
+         set imgData to the clipboard as «class PNGf»\n\
+         set outFile to open for access POSIX file \"{png_str}\" with write permission\n\
+         set eof outFile to 0\n\
+         write imgData to outFile\n\
+         close access outFile\n\
+         return \"ok\"\n\
+         on error\n\
+         return \"none\"\n\
+         end try"
+    );
+    let _ = std::process::Command::new("/usr/bin/osascript")
+        .arg("-e")
+        .arg(&png_script)
+        .output();
+
+    if let Ok(bytes) = std::fs::read(&png_path) {
+        let _ = std::fs::remove_file(&png_path);
+        if bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.len() <= limits::MAX_IMPORT_FILE_BYTES {
+            return Ok(Some(bytes));
+        }
+    }
+
+    // Fallback: some macOS apps copy TIFF images; convert via sips to PNG.
+    let tiff_path = temp_dir.join(format!("clip-{}.tiff", uuid::Uuid::new_v4()));
+    let tiff_str = tiff_path
+        .to_str()
+        .ok_or_else(|| AppError::io("clipboard tiff path not UTF-8"))?;
+    let tiff_script = format!(
+        "try\n\
+         set imgData to the clipboard as TIFF picture\n\
+         set outFile to open for access POSIX file \"{tiff_str}\" with write permission\n\
+         set eof outFile to 0\n\
+         write imgData to outFile\n\
+         close access outFile\n\
+         return \"ok\"\n\
+         on error\n\
+         return \"none\"\n\
+         end try"
+    );
+    let _ = std::process::Command::new("/usr/bin/osascript")
+        .arg("-e")
+        .arg(&tiff_script)
+        .output();
+
+    if tiff_path.is_file() {
+        let converted = std::process::Command::new("/usr/bin/sips")
+            .args(["-s", "format", "png", tiff_str, "--out", png_str])
+            .output();
+        let _ = std::fs::remove_file(&tiff_path);
+        if converted.map(|o| o.status.success()).unwrap_or(false) {
+            if let Ok(bytes) = std::fs::read(&png_path) {
+                let _ = std::fs::remove_file(&png_path);
+                if bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+                    && bytes.len() <= limits::MAX_IMPORT_FILE_BYTES
+                {
+                    return Ok(Some(bytes));
+                }
+            }
+        }
+        let _ = std::fs::remove_file(&png_path);
+    }
+
+    Ok(None)
+}
+
+#[cfg(target_os = "macos")]
+fn read_macos_clipboard_text() -> Result<Option<String>, AppError> {
+    let output = std::process::Command::new("/usr/bin/pbpaste")
+        .env("LANG", "en_US.UTF-8")
+        .output()
+        .map_err(|err| AppError::io(format!("failed to invoke pbpaste: {err}")))?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let raw = String::from_utf8_lossy(&output.stdout);
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let clipped: String = trimmed
+        .chars()
+        .take(limits::MAX_EXTRACT_CHARS_PER_SOURCE)
+        .collect();
+    Ok(Some(clipped))
+}
+
 #[tauri::command]
 pub async fn capture_screenshot(
     state: State<'_, AppState>,
@@ -197,6 +338,113 @@ fn friendly_screenshot_title() -> String {
         now.hour(),
         now.minute()
     )
+}
+
+fn friendly_clipboard_title() -> String {
+    let now = Local::now();
+    format!(
+        "Clipboard Image {:04}-{:02}-{:02} {:02}:{:02}",
+        now.year(),
+        now.month(),
+        now.day(),
+        now.hour(),
+        now.minute()
+    )
+}
+
+#[tauri::command]
+pub async fn clipboard_read_input(
+    state: State<'_, AppState>,
+    request: Value,
+) -> Result<ClipboardInputResult, String> {
+    let state = state.inner().clone();
+    run_blocking(move || clipboard_read_with_reader(&state, request, &SystemClipboardReader)).await
+}
+
+pub(crate) fn clipboard_read_with_reader(
+    state: &AppState,
+    request: Value,
+    reader: &dyn ClipboardReader,
+) -> Result<ClipboardInputResult, AppError> {
+    let raw: ClipboardReadRequest = parse(request)?;
+    check_uuid(&raw.project_id, "projectId")?;
+
+    {
+        let workspace = lock_workspace(state);
+        let _project = projects::get(workspace.connection(), &raw.project_id)?;
+    }
+
+    let imports_dir = state.app_data_dir().join("imports");
+    match reader.read(&imports_dir)? {
+        RawClipboard::PngBytes(bytes) => {
+            if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+                return Err(AppError::validation("clipboard image is not valid PNG"));
+            }
+            if bytes.len() > limits::MAX_IMPORT_FILE_BYTES {
+                return Err(AppError::validation("clipboard image exceeds 20MB limit"));
+            }
+            std::fs::create_dir_all(&imports_dir)
+                .map_err(|err| AppError::io(format!("create imports directory: {err}")))?;
+            let dest = imports_dir.join(format!("clipboard-{}.png", uuid::Uuid::new_v4()));
+            std::fs::write(&dest, &bytes)
+                .map_err(|err| AppError::io(format!("write clipboard image: {err}")))?;
+            let dest_str = dest
+                .to_str()
+                .ok_or_else(|| AppError::io("clipboard destination path is not valid UTF-8"))?
+                .to_string();
+
+            let mut workspace = lock_workspace(state);
+            let mut imported = sources::import_paths(
+                workspace.connection_mut(),
+                &raw.project_id,
+                std::slice::from_ref(&dest_str),
+            )?;
+            let mut result = imported
+                .pop()
+                .ok_or_else(|| AppError::invariant("clipboard import produced no result"))?;
+            if let Some(err) = result.error.take() {
+                let _ = sources::delete(workspace.connection(), &result.source.id);
+                let _ = std::fs::remove_file(&dest);
+                return Err(err);
+            }
+            let title = friendly_clipboard_title();
+            if let Ok(updated) =
+                sources::rename_title(workspace.connection(), &result.source.id, &title)
+            {
+                result.source = updated;
+            }
+            Ok(ClipboardInputResult {
+                kind: "image".to_string(),
+                result: Some(result),
+                text: None,
+            })
+        }
+        RawClipboard::Text(text) => {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                Ok(ClipboardInputResult {
+                    kind: "empty".to_string(),
+                    result: None,
+                    text: None,
+                })
+            } else {
+                let clipped: String = trimmed
+                    .chars()
+                    .take(limits::MAX_EXTRACT_CHARS_PER_SOURCE)
+                    .collect();
+                Ok(ClipboardInputResult {
+                    kind: "text".to_string(),
+                    result: None,
+                    text: Some(clipped),
+                })
+            }
+        }
+        RawClipboard::Empty => Ok(ClipboardInputResult {
+            kind: "empty".to_string(),
+            result: None,
+            text: None,
+        }),
+    }
 }
 
 #[tauri::command]
@@ -412,5 +660,52 @@ mod tests {
         }))
         .unwrap_err();
         assert_eq!(bad.code, AppErrorCode::Validation);
+    }
+
+    struct MockClipboard(fn() -> RawClipboard);
+
+    impl ClipboardReader for MockClipboard {
+        fn read(&self, _temp_dir: &Path) -> Result<RawClipboard, AppError> {
+            Ok((self.0)())
+        }
+    }
+
+    #[test]
+    fn clipboard_read_imports_image_or_returns_text_or_empty() {
+        let (state, project_id, dir) = test_state();
+
+        let img_res = clipboard_read_with_reader(
+            &state,
+            serde_json::json!({ "projectId": project_id }),
+            &MockClipboard(|| RawClipboard::PngBytes(b"\x89PNG\r\n\x1a\nclip-bytes".to_vec())),
+        )
+        .unwrap();
+        assert_eq!(img_res.kind, "image");
+        let imported = img_res.result.expect("imported image");
+        assert_eq!(imported.source.kind, "image");
+        assert!(imported.source.title.starts_with("Clipboard Image "));
+
+        let txt_res = clipboard_read_with_reader(
+            &state,
+            serde_json::json!({ "projectId": project_id }),
+            &MockClipboard(|| RawClipboard::Text("  Neural circuits fire together.  ".to_string())),
+        )
+        .unwrap();
+        assert_eq!(txt_res.kind, "text");
+        assert_eq!(
+            txt_res.text.as_deref(),
+            Some("Neural circuits fire together.")
+        );
+
+        let empty_res = clipboard_read_with_reader(
+            &state,
+            serde_json::json!({ "projectId": project_id }),
+            &MockClipboard(|| RawClipboard::Empty),
+        )
+        .unwrap();
+        assert_eq!(empty_res.kind, "empty");
+        assert!(empty_res.result.is_none());
+        assert!(empty_res.text.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
