@@ -36,8 +36,32 @@ impl ProviderKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EngineMode {
+    Local,
+    Cloud,
+}
+
+impl EngineMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Cloud => "cloud",
+        }
+    }
+
+    pub fn parse(value: &str) -> Result<Self, AppError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "cloud" => Ok(Self::Cloud),
+            _ => Err(AppError::validation("engineMode must be local or cloud")),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AiSettings {
+    pub engine_mode: EngineMode,
     pub primary: ProviderKind,
     pub fallback: bool,
     pub nim_base_url: String,
@@ -50,6 +74,7 @@ pub struct AiSettings {
 impl Default for AiSettings {
     fn default() -> Self {
         Self {
+            engine_mode: EngineMode::Local,
             primary: ProviderKind::Nim,
             fallback: true,
             nim_base_url: super::nim::DEFAULT_BASE_URL.to_string(),

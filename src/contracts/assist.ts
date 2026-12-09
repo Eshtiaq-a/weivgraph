@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { LIMITS } from "@/domain/limits";
-import { aiGraphResponseSchema, aiProviderSchema } from "@/contracts/ai";
+import { aiGraphResponseSchema } from "@/contracts/ai";
 import { ingestionResultSchema } from "@/contracts/ingestion";
+
+export const ENGINE_MODES = ["local", "cloud"] as const;
+export const engineModeSchema = z.enum(ENGINE_MODES);
+export type EngineMode = z.infer<typeof engineModeSchema>;
+
+export const RESULT_PROVIDERS = ["local", "nim", "gemini"] as const;
+export const resultProviderSchema = z.enum(RESULT_PROVIDERS);
+export type ResultProviderId = z.infer<typeof resultProviderSchema>;
 
 /**
  * Contracts for the native input surfaces (screenshot, paste, file picker) and
@@ -95,6 +103,7 @@ export const aiGenerateRequestSchema = z
     text: z.string().max(LIMITS.maxExtractCharsPerSource).nullable().default(null),
     sourceIds: z.array(z.string().uuid()).max(LIMITS.maxSourcesPerAnalyze).default([]),
     focus: z.string().max(LIMITS.focusMax).nullable().default(null),
+    mode: engineModeSchema.optional(),
   })
   .strict()
   .refine((req) => (req.text?.trim().length ?? 0) > 0 || req.sourceIds.length > 0, {
@@ -106,7 +115,7 @@ export const aiProposalOutcomeSchema = z
   .object({
     proposalId: z.string().uuid(),
     projectId: z.string().uuid(),
-    provider: aiProviderSchema,
+    provider: resultProviderSchema,
     model: z.string().min(1),
     proposal: aiGraphResponseSchema,
     warnings: z.array(z.string().max(LIMITS.warningMax)).max(LIMITS.maxWarnings).default([]),
@@ -149,6 +158,7 @@ export const aiAssistRequestSchema = z
     nodeIds: z.array(z.string().uuid()).max(50).default([]),
     edgeIds: z.array(z.string().uuid()).max(50).default([]),
     instruction: z.string().max(LIMITS.focusMax).nullable().default(null),
+    mode: engineModeSchema.optional(),
   })
   .strict();
 export type AiAssistRequest = z.input<typeof aiAssistRequestSchema>;
@@ -156,7 +166,7 @@ export type AiAssistRequest = z.input<typeof aiAssistRequestSchema>;
 export const aiAssistResultSchema = z
   .object({
     action: assistActionSchema,
-    provider: aiProviderSchema,
+    provider: resultProviderSchema,
     model: z.string().min(1),
     /** Set for text actions. */
     text: z.string().max(LIMITS.nodeSummaryMax * 4).nullable(),

@@ -25,6 +25,7 @@ import {
   captureScreenshotResultSchema,
   clipboardInputResultSchema,
   clipboardReadInputRequestSchema,
+  engineModeSchema,
   exportSaveImageRequestSchema,
   exportSaveImageResultSchema,
   sourceImportBytesRequestSchema,
@@ -220,6 +221,7 @@ export const connectionTestResultSchema = z
 
 export const aiSettingsSchema = z
   .object({
+    engineMode: engineModeSchema.default("local"),
     primary: aiProviderSchema,
     fallback: z.boolean(),
     nimBaseUrl: z.string().min(1).max(2_048),

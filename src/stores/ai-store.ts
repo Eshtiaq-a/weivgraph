@@ -6,6 +6,7 @@ import type {
   AiGenerateRequest,
   AiProposalOutcome,
   AssistAction,
+  ResultProviderId,
 } from "@/contracts/assist";
 import type { aiSettingsSchema, credentialsStatusSchema } from "@/contracts/commands";
 import { api, errorMessage, isTauri } from "@/services/api";
@@ -18,7 +19,7 @@ export type AssistExplanation = {
   title: string;
   text: string;
   targetNodeId: string | null;
-  provider: AiProviderId;
+  provider: ResultProviderId;
   model: string;
 };
 

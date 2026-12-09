@@ -12,11 +12,15 @@ use crate::ai::chunk::{
     cap_chunks, chunk_text, format_extracted_blocks, TextChunk, CHUNK_TARGET_CHARS,
     MAX_GENERATE_CHUNKS,
 };
+use crate::ai::local::{
+    generate_local_graph, run_local_assist, LocalSegment, LOCAL_MODEL_ID, LOCAL_PROVIDER_ID,
+};
 use crate::ai::merge::{merge_proposals, push_warning, PartialProposal};
 use crate::ai::prompt::graph_prompt_with_options;
 use crate::ai::{
     analyze_image_with_fallback, analyze_with_fallback, complete_text_with_fallback,
-    propose_prompt_with_fallback, redact, AiGraphResponse, AiProvider, AiSettings, ProviderKind,
+    propose_prompt_with_fallback, redact, AiGraphResponse, AiProvider, AiSettings, EngineMode,
+    ProviderKind,
 };
 use crate::db::ids::check_uuid;
 use crate::db::model::Source;
@@ -88,6 +92,7 @@ pub struct AiAssistResult {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiSettingsResponse {
+    pub engine_mode: String,
     pub primary: String,
     pub fallback: bool,
     pub nim_base_url: String,
@@ -296,6 +301,8 @@ struct RawGenerateRequest {
     source_ids: Vec<String>,
     #[serde(default)]
     focus: Option<String>,
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 pub(crate) fn generate_impl(state: &AppState, request: Value) -> Result<AnalyzeOutcome, AppError> {
@@ -408,6 +415,90 @@ pub(crate) fn generate_impl(state: &AppState, request: Value) -> Result<AnalyzeO
     }
 
     let (settings, nim_key, gemini_key) = snapshot_ai_auth(state)?;
+    let effective_mode = match raw.mode.as_deref() {
+        Some(m) => EngineMode::parse(m)?,
+        None => settings.engine_mode,
+    };
+
+    if effective_mode == EngineMode::Local {
+        let mut segments: Vec<LocalSegment> = text_chunks
+            .iter()
+            .map(|c| LocalSegment {
+                source_id: c.source_id.clone(),
+                title: c.title.clone(),
+                text: c.text.clone(),
+            })
+            .collect();
+        let mut ocr_warnings: Vec<String> = Vec::new();
+        for img in &images {
+            match crate::extract::extract_image_ocr(std::path::Path::new(&img.raw_uri)) {
+                Ok(lines) => {
+                    let md = crate::extract::ocr_lines_to_markdown(&lines, Some(&img.title));
+                    if !md.trim().is_empty() {
+                        segments.push(LocalSegment {
+                            source_id: Some(img.source_id.clone()),
+                            title: Some(img.title.clone()),
+                            text: md,
+                        });
+                    } else {
+                        push_warning(
+                            &mut ocr_warnings,
+                            format!("No readable text found in image '{}'.", img.title),
+                        );
+                    }
+                }
+                Err(err) => {
+                    push_warning(
+                        &mut ocr_warnings,
+                        format!("Local OCR skipped '{}': {}", img.title, err.message),
+                    );
+                }
+            }
+        }
+        let (proposal, mut warnings) = generate_local_graph(&segments, focus.as_deref())?;
+        for w in ocr_warnings {
+            push_warning(&mut warnings, w);
+        }
+        if let Some(warning) = cap_warning {
+            push_warning(&mut warnings, warning);
+        }
+        let proposal_id = uuid::Uuid::new_v4().to_string();
+        let request_meta = serde_json::json!({
+            "projectId": raw.project_id,
+            "sourceIds": unique_source_ids,
+            "hasText": typed_text.is_some(),
+            "focus": focus,
+            "mode": "local",
+        })
+        .to_string();
+        let proposal_json = serde_json::to_string(&proposal)
+            .map_err(|_| AppError::invariant("failed to serialize local proposal"))?;
+        {
+            let workspace = lock_workspace(state);
+            runs::insert(
+                workspace.connection(),
+                &GenerationRun {
+                    id: proposal_id.clone(),
+                    project_id: raw.project_id.clone(),
+                    model: LOCAL_MODEL_ID.to_string(),
+                    status: "succeeded".to_string(),
+                    request_json: request_meta,
+                    proposal_json: Some(proposal_json),
+                    error_json: None,
+                    created_at: now_timestamp(),
+                },
+            )?;
+        }
+        return Ok(AnalyzeOutcome {
+            proposal_id,
+            project_id: raw.project_id,
+            provider: LOCAL_PROVIDER_ID.to_string(),
+            model: LOCAL_MODEL_ID.to_string(),
+            proposal,
+            warnings,
+        });
+    }
+
     let mut partials: Vec<PartialProposal> = Vec::with_capacity(text_chunks.len() + images.len());
     let mut chosen_provider: Option<ProviderKind> = None;
     let mut chosen_model: Option<String> = None;
@@ -518,6 +609,8 @@ struct RawAssistRequest {
     edge_ids: Vec<String>,
     #[serde(default)]
     instruction: Option<String>,
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 pub(crate) fn assist_impl(state: &AppState, request: Value) -> Result<AiAssistResult, AppError> {
@@ -552,6 +645,29 @@ pub(crate) fn assist_impl(state: &AppState, request: Value) -> Result<AiAssistRe
     };
 
     let (settings, nim_key, gemini_key) = snapshot_ai_auth(state)?;
+    let effective_mode = match raw.mode.as_deref() {
+        Some(m) => EngineMode::parse(m)?,
+        None => settings.engine_mode,
+    };
+
+    if effective_mode == EngineMode::Local {
+        let local_out = run_local_assist(action, &graph, &raw.node_ids, &raw.edge_ids)?;
+        let proposal_outcome = local_out.proposal.map(|proposal| AnalyzeOutcome {
+            proposal_id: uuid::Uuid::new_v4().to_string(),
+            project_id: raw.project_id.clone(),
+            provider: LOCAL_PROVIDER_ID.to_string(),
+            model: LOCAL_MODEL_ID.to_string(),
+            proposal,
+            warnings: local_out.warnings,
+        });
+        return Ok(AiAssistResult {
+            action: action.as_str().to_string(),
+            provider: LOCAL_PROVIDER_ID.to_string(),
+            model: LOCAL_MODEL_ID.to_string(),
+            text: local_out.text,
+            proposal: proposal_outcome,
+        });
+    }
 
     if action.is_text_action() {
         let prompt = build_text_assist_prompt(
@@ -743,6 +859,8 @@ fn analyze_text_with_keys(
 struct LoadedImage {
     project_id: String,
     source_id: String,
+    title: String,
+    raw_uri: String,
     mime: &'static str,
     bytes: Vec<u8>,
 }
@@ -787,6 +905,8 @@ fn load_ready_image_from_row(project_id: &str, source: Source) -> Result<LoadedI
     Ok(LoadedImage {
         project_id: project_id.to_string(),
         source_id: source.id,
+        title: source.title,
+        raw_uri,
         mime,
         bytes: file.bytes,
     })
@@ -826,6 +946,7 @@ fn apply_settings(settings: &mut AiSettings, request: Value) -> Result<(), AppEr
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
     struct Patch {
+        engine_mode: Option<String>,
         primary: Option<String>,
         fallback: Option<bool>,
         nim_base_url: Option<String>,
@@ -836,7 +957,8 @@ fn apply_settings(settings: &mut AiSettings, request: Value) -> Result<(), AppEr
     }
     let patch: Patch = serde_json::from_value(request)
         .map_err(|_| AppError::validation("settings patch is invalid"))?;
-    if patch.primary.is_none()
+    if patch.engine_mode.is_none()
+        && patch.primary.is_none()
         && patch.fallback.is_none()
         && patch.nim_base_url.is_none()
         && patch.nim_text_model.is_none()
@@ -845,6 +967,9 @@ fn apply_settings(settings: &mut AiSettings, request: Value) -> Result<(), AppEr
         && patch.gemini_vision_model.is_none()
     {
         return Err(AppError::validation("settings patch is empty"));
+    }
+    if let Some(mode) = patch.engine_mode {
+        settings.engine_mode = EngineMode::parse(&mode)?;
     }
     if let Some(primary) = patch.primary {
         settings.primary = ProviderKind::parse(&primary)?;
@@ -892,6 +1017,7 @@ fn check_model(model: &str) -> Result<String, AppError> {
 
 fn settings_response(settings: &AiSettings) -> AiSettingsResponse {
     AiSettingsResponse {
+        engine_mode: settings.engine_mode.as_str().to_string(),
         primary: settings.primary.as_str().to_string(),
         fallback: settings.fallback,
         nim_base_url: settings.nim_base_url.clone(),
@@ -1213,6 +1339,7 @@ mod tests {
                 "text": null,
                 "sourceIds": [note.source.id, img.source.id],
                 "focus": "Cellular energy",
+                "mode": "cloud",
             }),
         )
         .unwrap();
@@ -1318,6 +1445,7 @@ mod tests {
                 "nodeIds": [node_id],
                 "edgeIds": [],
                 "instruction": null,
+                "mode": "cloud",
             }),
         )
         .unwrap();
@@ -1333,6 +1461,7 @@ mod tests {
                 "nodeIds": [node_id],
                 "edgeIds": [],
                 "instruction": "Focus on dark reactions",
+                "mode": "cloud",
             }),
         )
         .unwrap();
@@ -1372,6 +1501,44 @@ mod tests {
         assert_eq!(state2.nim.text_model(), "nvidia/custom-model");
         assert_eq!(key_suffix("abc"), None);
         assert_eq!(key_suffix("abcdefgh"), Some("efgh".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn default_local_mode_generates_graph_without_any_api_keys() {
+        let workspace = crate::db::Workspace::open_in_memory().unwrap();
+        let project = projects::create(workspace.connection(), "Offline Space").unwrap();
+        let dir = std::env::temp_dir().join(format!("weivgraph-local-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = AppState::with_providers(
+            workspace,
+            dir.clone(),
+            Box::new(MemorySecretStore::new()),
+            NimProvider::new(Box::new(Scripted::new(vec![]))),
+            GeminiProvider::new(Box::new(Scripted::new(vec![]))),
+            AiSettings::default(),
+        );
+
+        let outcome = generate_impl(
+            &state,
+            serde_json::json!({
+                "projectId": project.id,
+                "text": "# Operating Systems\n## Memory\n- Virtual Memory: Abstracts physical RAM.\n- Paging: Splits address space into fixed frames.",
+                "sourceIds": [],
+                "focus": null,
+            }),
+        )
+        .unwrap();
+
+        assert_eq!(outcome.provider, "local");
+        assert_eq!(outcome.model, "weivgraph-local-v1");
+        assert!(outcome.proposal.nodes.len() >= 3);
+        assert!(outcome
+            .proposal
+            .nodes
+            .iter()
+            .any(|n| n.label == "Operating Systems"));
+        assert!(!outcome.proposal.edges.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

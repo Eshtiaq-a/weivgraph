@@ -320,10 +320,10 @@ pub fn run_local_assist(
             let mut removed_node_ids: Vec<String> = Vec::new();
             for node in &graph.nodes {
                 let key = normalize_label_key(&node.label);
-                if seen_labels.contains_key(&key) {
-                    removed_node_ids.push(node.id.clone());
+                if let std::collections::hash_map::Entry::Vacant(entry) = seen_labels.entry(key) {
+                    entry.insert(node.id.clone());
                 } else {
-                    seen_labels.insert(key, node.id.clone());
+                    removed_node_ids.push(node.id.clone());
                 }
             }
             if removed_node_ids.is_empty() {
@@ -551,44 +551,46 @@ fn build_segment_graph(
         }
     }
 
+    type AddNodeFn<'a> = &'a mut dyn FnMut(String, Option<String>, &str) -> Option<String>;
+    type LinkEdgeFn<'a> = &'a mut dyn FnMut(&str, &str, &str, Option<String>);
+
     let mut paragraph_buf: Vec<String> = Vec::new();
-    let flush_paragraph =
-        |buf: &mut Vec<String>,
-         heading_stack: &mut Vec<(usize, String)>,
-         root_id: &mut Option<String>,
-         add_node: &mut dyn FnMut(String, Option<String>, &str) -> Option<String>,
-         link_edge: &mut dyn FnMut(&str, &str, &str, Option<String>)| {
-            if buf.is_empty() {
-                return;
+    let flush_paragraph = |buf: &mut Vec<String>,
+                           heading_stack: &mut Vec<(usize, String)>,
+                           root_id: &mut Option<String>,
+                           add_node: AddNodeFn<'_>,
+                           link_edge: LinkEdgeFn<'_>| {
+        if buf.is_empty() {
+            return;
+        }
+        let para = buf.join(" ");
+        buf.clear();
+        let sentences = split_sentences(&para);
+        for sentence in sentences {
+            let trimmed = sentence.trim();
+            if trimmed.chars().count() < 6 {
+                continue;
             }
-            let para = buf.join(" ");
-            buf.clear();
-            let sentences = split_sentences(&para);
-            for sentence in sentences {
-                let trimmed = sentence.trim();
-                if trimmed.chars().count() < 6 {
+            // If focus terms are given and we already have several nodes, prioritize relevant sentences.
+            if !focus_terms.is_empty() && root_id.is_some() {
+                let stoks = significant_tokens(trimmed);
+                if stoks.is_disjoint(focus_terms) && trimmed.chars().count() > 140 {
                     continue;
                 }
-                // If focus terms are given and we already have several nodes, prioritize relevant sentences.
-                if !focus_terms.is_empty() && root_id.is_some() {
-                    let stoks = significant_tokens(trimmed);
-                    if stoks.is_disjoint(focus_terms) && trimmed.chars().count() > 140 {
-                        continue;
-                    }
-                }
-                let (label, summary) = extract_label_and_summary(trimmed);
-                let kind = classify_kind(trimmed);
-                let relation = detect_relation(trimmed);
-                if let Some(nid) = add_node(label, summary, kind) {
-                    if let Some((_, parent)) = heading_stack.last() {
-                        link_edge(parent, &nid, relation, None);
-                    } else {
-                        *root_id = Some(nid.clone());
-                        heading_stack.push((1, nid));
-                    }
+            }
+            let (label, summary) = extract_label_and_summary(trimmed);
+            let kind = classify_kind(trimmed);
+            let relation = detect_relation(trimmed);
+            if let Some(nid) = add_node(label, summary, kind) {
+                if let Some((_, parent)) = heading_stack.last() {
+                    link_edge(parent, &nid, relation, None);
+                } else {
+                    *root_id = Some(nid.clone());
+                    heading_stack.push((1, nid));
                 }
             }
-        };
+        }
+    };
 
     for raw_line in text.lines() {
         let line = raw_line.trim();

@@ -22,5 +22,5 @@ pub(crate) use nim::{NimConfig, NimProvider};
 pub(crate) use parse::AiGraphResponse;
 pub(crate) use router::{
     analyze_image_with_fallback, analyze_with_fallback, complete_text_with_fallback,
-    propose_prompt_with_fallback, AiSettings, ProviderKind,
+    propose_prompt_with_fallback, AiSettings, EngineMode, ProviderKind,
 };
