@@ -55,8 +55,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -130,28 +128,8 @@ jobs:
       - name: Publish the DMG
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_NOTES: |
-            ## Install
-
-            Download the `.dmg` attached to this release.
-
-            1. Open the disk image and drag WeivGraph to Applications.
-            2. For the first launch, right-click WeivGraph and choose Open, or use System Settings > Privacy & Security > Open Anyway.
-            3. If macOS still blocks the app:
-
-            ```bash
-            xattr -dr com.apple.quarantine /Applications/WeivGraph.app
-            ```
         run: |
           set -euo pipefail
-          NOTES="$(mktemp)"
-          printf '%s\n' "$RELEASE_NOTES" > "$NOTES"
-          if [ "$APPLE_SIGNING_READY" = "true" ]; then
-            printf '\n%s\n' "This build is Developer ID signed and notarized." >> "$NOTES"
-          else
-            printf '\n%s\n' 'This build is ad-hoc signed (`codesign -s -`) and is not notarized.' >> "$NOTES"
-          fi
-
           shopt -s nullglob
           dmgs=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
           if [ "${#dmgs[@]}" -eq 0 ]; then
@@ -159,15 +137,68 @@ jobs:
             find src-tauri/target -name '*.dmg' -print >&2 || true
             exit 1
           fi
-          printf 'Uploading:\n'
-          printf ' - %s\n' "${dmgs[@]}"
+
+          DMG_PATH="${dmgs[0]}"
+          DMG_NAME="$(basename "$DMG_PATH")"
+          SHA_FILE="${DMG_PATH}.sha256"
+          (cd "$(dirname "$DMG_PATH")" && shasum -a 256 "$DMG_NAME" > "${DMG_NAME}.sha256")
+          SHA_VALUE="$(awk '{print $1}' "$SHA_FILE")"
+          DMG_BYTES="$(stat -f%z "$DMG_PATH")"
+          DMG_MIB="$(awk -v b="$DMG_BYTES" 'BEGIN { printf "%.2f MiB", b / 1048576 }')"
+          VERSION_NO_V="${GITHUB_REF_NAME#v}"
+
+          NOTES="$(mktemp)"
+          CHANGELOG_SECTION="$(awk -v ver="$VERSION_NO_V" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md)"
+
+          {
+            echo "## What's New in WeivGraph ${GITHUB_REF_NAME}"
+            echo ""
+            if [ -n "${CHANGELOG_SECTION//[[:space:]]/}" ]; then
+              printf '%s\n\n' "$CHANGELOG_SECTION"
+            fi
+            echo "---"
+            echo ""
+            echo "## macOS Universal Installer"
+            echo ""
+            echo "| Asset | Architecture | macOS | Size | SHA-256 |"
+            echo "|---|---|---|---|---|"
+            echo "| \`${DMG_NAME}\` | Universal (\`arm64\` Apple Silicon + \`x86_64\` Intel) | 13.0+ (Ventura or newer) | ${DMG_MIB} | \`${SHA_VALUE}\` |"
+            echo ""
+            echo "### Fresh Installation"
+            echo "1. Download **\`${DMG_NAME}\`** below, open the disk image, and drag **WeivGraph** to **Applications**."
+            echo "2. On first launch, right-click **WeivGraph.app** in **Applications** and choose **Open** (or use **System Settings → Privacy & Security → Open Anyway**)."
+            echo "3. If macOS Gatekeeper still blocks the ad-hoc signed bundle, clear quarantine once in Terminal:"
+            echo ""
+            echo '```bash'
+            echo 'xattr -dr com.apple.quarantine /Applications/WeivGraph.app'
+            echo '```'
+            echo ""
+            echo "### Updating an Existing Installation (Zero Data Loss)"
+            echo "1. Quit WeivGraph (\`⌘Q\`), open **\`${DMG_NAME}\`**, drag **WeivGraph** to **Applications**, and click **Replace**."
+            echo "2. All existing projects & graphs (\`~/Library/Application Support/com.weivgraph.app/\`) and macOS Keychain API keys (**NVIDIA NIM** & **Google Gemini**) are preserved automatically."
+            echo ""
+            if [ "$APPLE_SIGNING_READY" = "true" ]; then
+              echo "> **Code Signing:** Developer ID signed and Apple notarized."
+            else
+              echo '> **Code Signing:** Ad-hoc signed (`codesign -s -`) for Apple Silicon & Intel compatibility (not Apple notarized).'
+            fi
+          } > "$NOTES"
+
+          assets=("${dmgs[@]}" "$SHA_FILE")
+          printf 'Uploading release assets:\n'
+          printf ' - %s\n' "${assets[@]}"
 
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "${dmgs[@]}" --clobber
-            gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES"
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "WeivGraph ${GITHUB_REF_NAME}" --notes-file "$NOTES" --latest
           else
-            gh release create "$GITHUB_REF_NAME" "${dmgs[@]}" \
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
               --title "WeivGraph ${GITHUB_REF_NAME}" \
               --notes-file "$NOTES" \
-              --verify-tag
+              --verify-tag \
+              --latest
           fi
