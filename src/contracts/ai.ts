@@ -22,6 +22,127 @@ export const DEFAULT_NIM_VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 export const DEFAULT_GEMINI_VISION_MODEL = "gemini-2.5-flash";
 
+export type ModelPreset = {
+  id: string;
+  label: string;
+  badge: string;
+  description: string;
+};
+
+export const NIM_TEXT_MODELS: readonly ModelPreset[] = [
+  {
+    id: "meta/llama-3.3-70b-instruct",
+    label: "Llama 3.3 70B Instruct",
+    badge: "Recommended · Fast & Reliable",
+    description: "Best everyday balance of speed, clean JSON, and accurate concept extraction.",
+  },
+  {
+    id: "nvidia/llama-3.1-nemotron-70b-instruct",
+    label: "Nemotron 70B Instruct",
+    badge: "Balanced",
+    description: "NVIDIA-tuned 70B model with strong hierarchical reasoning.",
+  },
+  {
+    id: "meta/llama-3.1-8b-instruct",
+    label: "Llama 3.1 8B Instruct",
+    badge: "Ultra Fast",
+    description: "Lowest latency for quick notes and rapid graph iteration.",
+  },
+  {
+    id: "nvidia/nemotron-3-super-120b-a12b",
+    label: "Nemotron 3 Super 120B",
+    badge: "Deep Reasoning",
+    description: "Large 120B model for dense synthesis (slower response time).",
+  },
+  {
+    id: "qwen/qwen2.5-72b-instruct",
+    label: "Qwen 2.5 72B Instruct",
+    badge: "Academic & Multilingual",
+    description: "Strong on academic PDFs, technical concepts, and non-English notes.",
+  },
+  {
+    id: "mistralai/mistral-large-2-instruct",
+    label: "Mistral Large 2",
+    badge: "Structured JSON",
+    description: "High schema adherence for complex outlines and multi-source graphs.",
+  },
+];
+
+export const NIM_VISION_MODELS: readonly ModelPreset[] = [
+  {
+    id: "meta/llama-3.2-90b-vision-instruct",
+    label: "Llama 3.2 90B Vision",
+    badge: "Recommended · High Accuracy",
+    description: "Best for lecture slides, architecture diagrams, and dense screenshots.",
+  },
+  {
+    id: "meta/llama-3.2-11b-vision-instruct",
+    label: "Llama 3.2 11B Vision",
+    badge: "Fast Vision",
+    description: "Quick screenshot & slide extraction with much lower latency.",
+  },
+  {
+    id: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    label: "Nemotron 3.5 Super VL 120B",
+    badge: "Deep Vision",
+    description: "Large 120B multimodal model for detailed visual analysis (slower).",
+  },
+  {
+    id: "microsoft/phi-3.5-vision-instruct",
+    label: "Phi-3.5 Vision",
+    badge: "Lightweight",
+    description: "Compact, fast vision model for clean text slides.",
+  },
+];
+
+export const GEMINI_TEXT_MODELS: readonly ModelPreset[] = [
+  {
+    id: "gemini-2.5-flash",
+    label: "Gemini 2.5 Flash",
+    badge: "Recommended · Fast & Smart",
+    description: "Best all-around speed, free-tier quota, and structured graph quality.",
+  },
+  {
+    id: "gemini-2.5-pro",
+    label: "Gemini 2.5 Pro",
+    badge: "Deep Reasoning",
+    description: "Highest accuracy for complex academic PDFs & multi-source synthesis.",
+  },
+  {
+    id: "gemini-2.0-flash",
+    label: "Gemini 2.0 Flash",
+    badge: "Ultra Fast",
+    description: "Very fast generation with reliable JSON output.",
+  },
+  {
+    id: "gemini-2.0-flash-lite",
+    label: "Gemini 2.0 Flash-Lite",
+    badge: "Lightweight",
+    description: "Fastest & lowest cost for quick notes and simple outlines.",
+  },
+];
+
+export const GEMINI_VISION_MODELS: readonly ModelPreset[] = [
+  {
+    id: "gemini-2.5-flash",
+    label: "Gemini 2.5 Flash",
+    badge: "Recommended · Fast Vision",
+    description: "Excellent OCR, diagram understanding, and slide-to-graph extraction.",
+  },
+  {
+    id: "gemini-2.5-pro",
+    label: "Gemini 2.5 Pro",
+    badge: "Deep Vision",
+    description: "Best for dense charts, equations, and multi-panel diagrams.",
+  },
+  {
+    id: "gemini-2.0-flash",
+    label: "Gemini 2.0 Flash",
+    badge: "Fast Multimodal",
+    description: "Quick screenshot analysis with strong free-tier limits.",
+  },
+];
+
 export const tempIdSchema = z.string().regex(/^tmp_[A-Za-z0-9_-]{1,64}$/);
 export const entityRefSchema = z.union([tempIdSchema, z.string().uuid()]);
 

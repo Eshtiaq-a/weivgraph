@@ -35,7 +35,12 @@ import {
   DEFAULT_NIM_BASE_URL,
   DEFAULT_NIM_TEXT_MODEL,
   DEFAULT_NIM_VISION_MODEL,
+  GEMINI_TEXT_MODELS,
+  GEMINI_VISION_MODELS,
+  NIM_TEXT_MODELS,
+  NIM_VISION_MODELS,
   type AiProviderId,
+  type ModelPreset,
 } from "@/contracts/ai";
 import type { ThemePreference } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -687,31 +692,23 @@ export function SettingsDialog() {
                     />
                   </div>
 
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="nim-text-model" className="text-xs">
-                        Text Model
-                      </Label>
-                      <Input
-                        id="nim-text-model"
-                        value={nimTextModel}
-                        onChange={(e) => setNimTextModel(e.target.value)}
-                        placeholder={DEFAULT_NIM_TEXT_MODEL}
-                        className="h-8 font-mono text-xs"
-                      />
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="nim-vision-model" className="text-xs">
-                        Vision Model
-                      </Label>
-                      <Input
-                        id="nim-vision-model"
-                        value={nimVisionModel}
-                        onChange={(e) => setNimVisionModel(e.target.value)}
-                        placeholder={DEFAULT_NIM_VISION_MODEL}
-                        className="h-8 font-mono text-xs"
-                      />
-                    </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <ModelPickerField
+                      id="nim-text-model"
+                      label="Text Model"
+                      value={nimTextModel}
+                      onChange={setNimTextModel}
+                      presets={NIM_TEXT_MODELS}
+                      placeholder={DEFAULT_NIM_TEXT_MODEL}
+                    />
+                    <ModelPickerField
+                      id="nim-vision-model"
+                      label="Vision Model"
+                      value={nimVisionModel}
+                      onChange={setNimVisionModel}
+                      presets={NIM_VISION_MODELS}
+                      placeholder={DEFAULT_NIM_VISION_MODEL}
+                    />
                   </div>
 
                   <div className="flex items-center justify-end gap-2 pt-1">
@@ -833,31 +830,23 @@ export function SettingsDialog() {
                 </div>
 
                 <div className="grid gap-2.5 border-t border-border/70 pt-3">
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="gemini-text-model" className="text-xs">
-                        Text Model
-                      </Label>
-                      <Input
-                        id="gemini-text-model"
-                        value={geminiTextModel}
-                        onChange={(e) => setGeminiTextModel(e.target.value)}
-                        placeholder={DEFAULT_GEMINI_MODEL}
-                        className="h-8 font-mono text-xs"
-                      />
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="gemini-vision-model" className="text-xs">
-                        Vision Model
-                      </Label>
-                      <Input
-                        id="gemini-vision-model"
-                        value={geminiVisionModel}
-                        onChange={(e) => setGeminiVisionModel(e.target.value)}
-                        placeholder={DEFAULT_GEMINI_VISION_MODEL}
-                        className="h-8 font-mono text-xs"
-                      />
-                    </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <ModelPickerField
+                      id="gemini-text-model"
+                      label="Text Model"
+                      value={geminiTextModel}
+                      onChange={setGeminiTextModel}
+                      presets={GEMINI_TEXT_MODELS}
+                      placeholder={DEFAULT_GEMINI_MODEL}
+                    />
+                    <ModelPickerField
+                      id="gemini-vision-model"
+                      label="Vision Model"
+                      value={geminiVisionModel}
+                      onChange={setGeminiVisionModel}
+                      presets={GEMINI_VISION_MODELS}
+                      placeholder={DEFAULT_GEMINI_VISION_MODEL}
+                    />
                   </div>
 
                   <div className="flex items-center justify-end gap-2 pt-1">
@@ -1045,5 +1034,69 @@ export function SettingsDialog() {
         </Tabs>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ModelPickerField({
+  id,
+  label,
+  value,
+  onChange,
+  presets,
+  placeholder,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  presets: readonly ModelPreset[];
+  placeholder: string;
+}) {
+  const matchedPreset = presets.find((p) => p.id === value.trim());
+  const [customMode, setCustomMode] = useState(false);
+  const showCustomInput = customMode || (!matchedPreset && value.trim().length > 0);
+  const selectValue = showCustomInput ? "__custom__" : (matchedPreset?.id ?? "__custom__");
+
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id} className="text-xs">
+        {label}
+      </Label>
+      <select
+        id={id}
+        value={selectValue}
+        onChange={(e) => {
+          const next = e.target.value;
+          if (next === "__custom__") {
+            setCustomMode(true);
+          } else {
+            setCustomMode(false);
+            onChange(next);
+          }
+        }}
+        className="border-border bg-surface text-foreground focus-visible:ring-ring flex h-8 w-full rounded-md border px-2.5 text-xs shadow-2xs focus-visible:ring-2 focus-visible:outline-none"
+      >
+        {presets.map((preset) => (
+          <option key={preset.id} value={preset.id}>
+            {preset.label} — {preset.badge}
+          </option>
+        ))}
+        <option value="__custom__">Custom model ID…</option>
+      </select>
+      {showCustomInput ? (
+        <Input
+          aria-label={`Custom ${label} ID`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="h-8 font-mono text-xs"
+        />
+      ) : matchedPreset ? (
+        <p className="text-[11px] leading-snug text-muted-foreground">
+          {matchedPreset.description}{" "}
+          <span className="font-mono text-[10px] opacity-75">({matchedPreset.id})</span>
+        </p>
+      ) : null}
+    </div>
   );
 }

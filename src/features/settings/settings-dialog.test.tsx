@@ -127,4 +127,22 @@ describe("SettingsDialog", () => {
     await user.click(cloudRadio);
     expect(updateSettingsMock).toHaveBeenCalledWith({ engineMode: "cloud" });
   });
+
+  it("lets the user pick a recommended NIM model from the curated list and save it", async () => {
+    const user = userEvent.setup();
+    render(<SettingsDialog />);
+
+    const nimSection = screen.getByRole("region", { name: "NVIDIA NIM" });
+    const textSelect = within(nimSection).getByLabelText("Text Model");
+    await user.selectOptions(textSelect, "meta/llama-3.3-70b-instruct");
+
+    await user.click(
+      within(nimSection).getByRole("button", { name: "Save Model Settings" }),
+    );
+    expect(updateSettingsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nimTextModel: "meta/llama-3.3-70b-instruct",
+      }),
+    );
+  });
 });
