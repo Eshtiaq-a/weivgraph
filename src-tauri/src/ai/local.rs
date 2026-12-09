@@ -30,7 +30,7 @@ use super::merge::{merge_proposals, normalize_label_key, PartialProposal};
 use super::parse::{AiGraphResponse, AiProposalEdge, AiProposalNode};
 
 pub const LOCAL_PROVIDER_ID: &str = "local";
-pub const LOCAL_MODEL_ID: &str = "weivgraph-local-ml-v4";
+pub const LOCAL_MODEL_ID: &str = "weivgraph-local-ml-v5";
 
 const MAX_NODES_PER_SEGMENT: usize = 36;
 const MAX_LOCAL_CROSS_EDGES: usize = 16;
@@ -1105,48 +1105,48 @@ fn build_structured_graph(
     let mut list_stack: Vec<(usize, String)> = Vec::new();
     let mut root_id: Option<String> = None;
 
-    let mut add_node = |label: String, summary: Option<String>, kind: &str| -> Option<String> {
-        if nodes.len() >= MAX_NODES_PER_SEGMENT {
-            return None;
-        }
-        let cleaned = format_concept_label(&label);
-        if cleaned.is_empty() {
-            return None;
-        }
-        let is_actual_heading = summary.is_none();
-        // ML salience gate: reject code syntax, citations, generic headers, UI chrome, and filler.
-        let ctx = CandidateContext {
-            has_definition: summary.as_deref().is_some_and(|s| s.len() >= 12),
-            is_heading: is_actual_heading,
-            rake_norm: if is_actual_heading { 0.50 } else { 0.40 },
-            tfidf_norm: 0.40,
-            mention_spread: 0.25,
-            in_relation: false,
-            focus_match: !focus_terms.is_empty()
-                && stemmed_tokens(&cleaned)
-                    .iter()
-                    .any(|st| focus_terms.contains(st)),
+    let mut add_node =
+        |label: String, summary: Option<String>, kind: &str, is_heading: bool| -> Option<String> {
+            if nodes.len() >= MAX_NODES_PER_SEGMENT {
+                return None;
+            }
+            let cleaned = format_concept_label(&label);
+            if cleaned.is_empty() {
+                return None;
+            }
+            // ML salience gate: reject code syntax, citations, generic headers, UI chrome, and filler.
+            let ctx = CandidateContext {
+                has_definition: summary.as_deref().is_some_and(|s| s.len() >= 12),
+                is_heading,
+                rake_norm: if is_heading { 0.55 } else { 0.40 },
+                tfidf_norm: 0.40,
+                mention_spread: 0.25,
+                in_relation: false,
+                focus_match: !focus_terms.is_empty()
+                    && stemmed_tokens(&cleaned)
+                        .iter()
+                        .any(|st| focus_terms.contains(st)),
+            };
+            if !should_keep_concept(&cleaned, ctx) {
+                return None;
+            }
+            let norm = normalize_label_key(&cleaned);
+            if let Some(existing) = nodes.iter().find(|n| normalize_label_key(&n.label) == norm) {
+                return Some(existing.temp_id.clone());
+            }
+            let tid = format!("tmp_n{}", nodes.len());
+            nodes.push(AiProposalNode {
+                temp_id: tid.clone(),
+                label: cleaned,
+                summary: summary
+                    .map(|s| truncate_sentence(&s, limits::NODE_SUMMARY_MAX))
+                    .filter(|s| !s.is_empty()),
+                kind: kind.to_string(),
+                props: Map::new(),
+                source_ids: Vec::new(),
+            });
+            Some(tid)
         };
-        if !should_keep_concept(&cleaned, ctx) {
-            return None;
-        }
-        let norm = normalize_label_key(&cleaned);
-        if let Some(existing) = nodes.iter().find(|n| normalize_label_key(&n.label) == norm) {
-            return Some(existing.temp_id.clone());
-        }
-        let tid = format!("tmp_n{}", nodes.len());
-        nodes.push(AiProposalNode {
-            temp_id: tid.clone(),
-            label: cleaned,
-            summary: summary
-                .map(|s| truncate_sentence(&s, limits::NODE_SUMMARY_MAX))
-                .filter(|s| !s.is_empty()),
-            kind: kind.to_string(),
-            props: Map::new(),
-            source_ids: Vec::new(),
-        });
-        Some(tid)
-    };
 
     let mut link_edge = |src: &str, dst: &str, relation: &str, label: Option<String>| {
         if src == dst {
@@ -1173,14 +1173,14 @@ fn build_structured_graph(
     let first_non_empty = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
     if !first_non_empty.trim_start().starts_with("# ") {
         if let Some(hint) = title_hint.map(str::trim).filter(|t| !t.is_empty()) {
-            if let Some(id) = add_node(hint.to_string(), None, "concept") {
+            if let Some(id) = add_node(hint.to_string(), None, "concept", true) {
                 root_id = Some(id.clone());
                 heading_stack.push((1, id));
             }
         }
     }
 
-    type AddNodeFn<'a> = &'a mut dyn FnMut(String, Option<String>, &str) -> Option<String>;
+    type AddNodeFn<'a> = &'a mut dyn FnMut(String, Option<String>, &str, bool) -> Option<String>;
     type LinkEdgeFn<'a> = &'a mut dyn FnMut(&str, &str, &str, Option<String>);
 
     let mut paragraph_buf: Vec<String> = Vec::new();
@@ -1199,7 +1199,7 @@ fn build_structured_graph(
         let concepts = extract_prose_concepts(&sentences, None, focus_terms, 4);
         if concepts.is_empty() {
             let (label, summary) = extract_concise_item(&para);
-            if let Some(nid) = add_node(label, summary, classify_concept_kind(&para)) {
+            if let Some(nid) = add_node(label, summary, classify_concept_kind(&para), false) {
                 if let Some((_, parent)) = heading_stack.last() {
                     let (rel, lbl) = detect_relation_cue(&para)
                         .map(|(r, l)| (r, Some(l.to_string())))
@@ -1213,7 +1213,7 @@ fn build_structured_graph(
             return;
         }
         for c in concepts {
-            if let Some(nid) = add_node(c.label, c.summary.clone(), c.kind) {
+            if let Some(nid) = add_node(c.label, c.summary.clone(), c.kind, false) {
                 let (rel, lbl) = c
                     .summary
                     .as_deref()
@@ -1256,7 +1256,7 @@ fn build_structured_graph(
             while heading_stack.last().is_some_and(|(lvl, _)| *lvl >= level) {
                 heading_stack.pop();
             }
-            if let Some(nid) = add_node(heading_text.to_string(), None, "concept") {
+            if let Some(nid) = add_node(heading_text.to_string(), None, "concept", true) {
                 if let Some((_, parent)) = heading_stack.last() {
                     link_edge(parent, &nid, limits::HIERARCHY_RELATION, None);
                 } else if root_id.is_none() {
@@ -1287,7 +1287,7 @@ fn build_structured_graph(
                 .map(|(r, l)| (r, Some(l.to_string())))
                 .unwrap_or((limits::HIERARCHY_RELATION, None));
 
-            if let Some(nid) = add_node(label, summary, kind) {
+            if let Some(nid) = add_node(label, summary, kind, false) {
                 if let Some((_, parent_bullet)) = list_stack.last() {
                     link_edge(parent_bullet, &nid, rel, rel_lbl);
                 } else if let Some((_, parent_heading)) = heading_stack.last() {
@@ -1315,7 +1315,7 @@ fn build_structured_graph(
             let (rel, rel_lbl) = detect_relation_cue(def)
                 .map(|(r, l)| (r, Some(l.to_string())))
                 .unwrap_or((limits::HIERARCHY_RELATION, None));
-            if let Some(nid) = add_node(term.to_string(), Some(def.to_string()), kind) {
+            if let Some(nid) = add_node(term.to_string(), Some(def.to_string()), kind, false) {
                 if let Some((_, parent)) = heading_stack.last() {
                     link_edge(parent, &nid, rel, rel_lbl);
                 } else {
@@ -1333,7 +1333,7 @@ fn build_structured_graph(
             while heading_stack.last().is_some_and(|(lvl, _)| *lvl >= level) {
                 heading_stack.pop();
             }
-            if let Some(nid) = add_node(line.to_string(), None, "concept") {
+            if let Some(nid) = add_node(line.to_string(), None, "concept", true) {
                 if let Some((_, parent)) = heading_stack.last() {
                     link_edge(parent, &nid, limits::HIERARCHY_RELATION, None);
                 } else if root_id.is_none() {
@@ -1910,5 +1910,60 @@ ptr = ptr
                 "junk node {junk:?} leaked into {labels:?}"
             );
         }
+    }
+
+    #[test]
+    fn end_to_end_academic_pdf_extraction_produces_clean_student_knowledge_graph() {
+        let pdf_bytes = crate::extract::sample_pdf(&[
+            "Published as a conference paper at ICLR 2024\n\
+             author@stanford.edu\n\
+             1. Attention Mechanisms\n\
+             Definition 1.1 (Scaled Dot-Product Attention): Computes attention weights from query and key dot products [1].",
+            "2. Multi-Head Attention\n\
+             Multi-Head Attention projects queries, keys, and values into parallel subspaces (Vaswani et al., 2017).\n\
+             Positional Encoding injects token order information and enables sequence awareness.\n\
+             References\n\
+             [1] Vaswani et al. Attention Is All You Need.",
+        ]);
+
+        let (extracted, blocks) = crate::extract::extract_pdf(&pdf_bytes).unwrap();
+        assert!(!blocks.is_empty());
+        assert!(
+            !extracted.contains("Attention Is All You Need"),
+            "References should be cut off during PDF extraction"
+        );
+
+        let (proposal, warnings) = generate_local_graph(
+            &[LocalSegment {
+                source_id: Some("66666666-6666-4666-8666-666666666666".to_string()),
+                title: Some("Attention Paper".to_string()),
+                text: extracted,
+            }],
+            None,
+        )
+        .unwrap();
+
+        assert!(warnings.is_empty());
+        let labels: Vec<&str> = proposal.nodes.iter().map(|n| n.label.as_str()).collect();
+        assert!(
+            labels.iter().any(|l| l.contains("Attention")),
+            "expected Attention concepts in {labels:?}"
+        );
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.contains("Scaled Dot-Product Attention")),
+            "expected Definition callout concept in {labels:?}"
+        );
+        for junk in ["ICLR 2024", "author@stanford.edu", "Vaswani", "References"] {
+            assert!(
+                !labels
+                    .iter()
+                    .any(|l| l.to_ascii_lowercase().contains(&junk.to_ascii_lowercase())),
+                "academic PDF boilerplate {junk:?} leaked into {labels:?}"
+            );
+        }
+        let serialized = serde_json::to_string(&proposal).unwrap();
+        parse_model_graph(&serialized).expect("academic PDF graph passes strict schema");
     }
 }

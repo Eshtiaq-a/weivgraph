@@ -17,40 +17,41 @@ use super::local_nlp::{format_concept_label, is_stopword};
 /// Decision threshold for keeping a candidate as a graph concept node (99.4% OOF precision).
 pub const KEEP_THRESHOLD: f64 = 0.50;
 
-/// Trained 32-feature Logistic Regression weights (exported from `scripts/train_local_concept_model.py`).
+/// Trained 32-feature Logistic Regression weights (`weivgraph-local-ml-v5`, 436 academic + student examples,
+/// 5-Fold OOF: Accuracy = 98.85%, Precision = 99.55%, Recall = 98.21%, F1 = 0.9888).
 pub const WEIGHTS: [f64; 32] = [
-    -2.479200, // 0: bias
-    0.035743,  // 1: word_count_ideal
-    -0.281760, // 2: char_len_ideal
-    0.153586,  // 3: alpha_ratio
-    -0.840580, // 4: code_syntax_density
-    -0.429381, // 5: unbalanced_brackets
-    -0.206699, // 6: starts_with_syntax
-    -0.760797, // 7: ends_with_open_syntax
-    -0.856443, // 8: code_keyword_ratio
-    -0.965212, // 9: stopword_ratio
-    -0.431742, // 10: article_fragment
-    1.729620,  // 11: proper_or_title_ratio
-    0.434794,  // 12: is_valid_acronym
-    -0.484684, // 13: raw_identifier_like
-    -0.547753, // 14: short_var_name
-    -0.587020, // 15: ocr_broken_token
-    1.946970,  // 16: has_definition
-    0.175509,  // 17: is_heading
-    2.887210,  // 18: rake_norm
-    -0.199015, // 19: tfidf_norm
-    0.670150,  // 20: mention_spread
-    0.902268,  // 21: in_relation
-    0.474556,  // 22: focus_match
-    -0.375398, // 23: numeric_chrome_noise
-    -1.587000, // 24: is_generic_meta_header
-    -1.057430, // 25: is_vague_filler_phrase
-    -0.787737, // 26: is_citation_or_ref
-    -1.066480, // 27: is_ui_or_web_chrome
-    -0.560707, // 28: is_dangling_clause
-    -0.583356, // 29: is_math_equation_frag
-    1.639690,  // 30: has_domain_concept_suffix
-    -0.375909, // 31: is_shell_or_sql_cmd
+    -2.604710, // 0: bias
+    0.149233,  // 1: word_count_ideal
+    -0.263175, // 2: char_len_ideal
+    0.127934,  // 3: alpha_ratio
+    -0.768464, // 4: code_syntax_density
+    -0.405910, // 5: unbalanced_brackets
+    -0.185187, // 6: starts_with_syntax
+    -0.678213, // 7: ends_with_open_syntax
+    -0.736618, // 8: code_keyword_ratio
+    -0.880705, // 9: stopword_ratio
+    -0.387914, // 10: article_fragment
+    1.646280,  // 11: proper_or_title_ratio
+    0.416580,  // 12: is_valid_acronym
+    -0.405853, // 13: raw_identifier_like
+    -0.457704, // 14: short_var_name
+    -0.495034, // 15: ocr_broken_token
+    1.942780,  // 16: has_definition
+    0.201610,  // 17: is_heading
+    2.890360,  // 18: rake_norm
+    -0.216773, // 19: tfidf_norm
+    0.585862,  // 20: mention_spread
+    0.842053,  // 21: in_relation
+    0.408856,  // 22: focus_match
+    -0.380717, // 23: numeric_chrome_noise
+    -1.813360, // 24: is_generic_meta_header
+    -0.936041, // 25: is_vague_filler_phrase
+    -1.227790, // 26: is_citation_or_ref
+    -0.906452, // 27: is_ui_or_web_chrome
+    -0.495777, // 28: is_dangling_clause
+    -0.525945, // 29: is_math_equation_frag
+    1.667230,  // 30: has_domain_concept_suffix
+    -0.326658, // 31: is_shell_or_sql_cmd
 ];
 
 const CODE_KEYWORDS: &[&str] = &[
@@ -208,6 +209,18 @@ const GENERIC_META_HEADERS: &[&str] = &[
     "more info",
     "faq",
     "q&a",
+    "related work",
+    "future work",
+    "experimental setup",
+    "limitations",
+    "broader impact",
+    "ethics statement",
+    "reproducibility statement",
+    "supplementary material",
+    "proof",
+    "q.e.d",
+    "corresponding author",
+    "equal contribution",
 ];
 
 const VAGUE_FILLER_PHRASES: &[&str] = &[
@@ -726,6 +739,7 @@ pub fn extract_features(text: &str, ctx: CandidateContext) -> [f64; 32] {
     };
 
     let is_citation = if lower.contains("et al")
+        || t.contains('@')
         || [
             "fig.",
             "fig ",
@@ -737,8 +751,21 @@ pub fn extract_features(text: &str, ctx: CandidateContext) -> [f64; 32] {
             "doi:",
             "arxiv:",
             "isbn",
+            "issn",
             "vol.",
             "pp.",
+            "algorithm ",
+            "theorem ",
+            "lemma ",
+            "published as ",
+            "preprint",
+            "proceedings of ",
+            "copyright",
+            "nsf grant",
+            "journal of ",
+            "ieee transactions",
+            "mit press",
+            "springer",
         ]
         .iter()
         .any(|p| lower_clean.starts_with(p))

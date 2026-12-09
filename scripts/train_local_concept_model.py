@@ -65,6 +65,9 @@ GENERIC_META_HEADERS = {
     "questions", "any questions", "thank you", "thanks", "next slide", "welcome", "welcome back",
     "getting started", "let's get started", "lets get started", "prerequisites", "further reading",
     "resources", "links", "notes", "misc", "other", "details", "more info", "faq", "q&a",
+    "related work", "future work", "experimental setup", "limitations", "broader impact",
+    "ethics statement", "reproducibility statement", "supplementary material", "proof", "q.e.d",
+    "corresponding author", "equal contribution",
 }
 
 VAGUE_FILLER_PHRASES = {
@@ -293,7 +296,8 @@ def extract_features(
     # 26. is_citation_or_ref
     is_citation = 1.0 if (
         "et al" in lower
-        or lower_clean.startswith(("fig.", "fig ", "figure ", "table ", "eq.", "eq ", "equation ", "doi:", "arxiv:", "isbn", "vol.", "pp."))
+        or "@" in t
+        or lower_clean.startswith(("fig.", "fig ", "figure ", "table ", "eq.", "eq ", "equation ", "doi:", "arxiv:", "isbn", "issn", "vol.", "pp.", "algorithm ", "theorem ", "lemma ", "published as ", "preprint", "proceedings of ", "copyright", "nsf grant", "journal of ", "ieee transactions", "mit press", "springer"))
         or (wc <= 5 and ("university of " in lower or "department of " in lower))
     ) else 0.0
 
@@ -554,6 +558,53 @@ def build_dataset() -> List[Tuple[str, int, Dict[str, float]]]:
         ("carbon capture", {"rake_norm": 0.75, "focus_match": 1.0}),
         ("renewable energy", {"rake_norm": 0.8, "focus_match": 1.0}),
         ("supply chain", {"rake_norm": 0.75, "mention_spread": 0.6}),
+        # Real academic textbook & paper concepts across Medicine, Law, Physics, Math, CS
+        ("Scaled Dot-Product Attention", {"is_heading": 1.0, "rake_norm": 0.9}),
+        ("Feed-Forward Network", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Encoder-Decoder Architecture", {"is_heading": 1.0, "rake_norm": 0.9}),
+        ("Gradient Clipping", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Label Smoothing", {"has_definition": 1.0, "rake_norm": 0.75}),
+        ("Beam Search Decoding", {"rake_norm": 0.8}),
+        ("Knowledge Distillation", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Contrastive Learning", {"is_heading": 1.0, "rake_norm": 0.85}),
+        ("Graph Neural Networks", {"is_heading": 1.0, "rake_norm": 0.9}),
+        ("Message Passing", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Markov Decision Process", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Bellman Equation", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Maximum Likelihood Estimation", {"has_definition": 1.0, "rake_norm": 0.9}),
+        ("Kullback-Leibler Divergence", {"has_definition": 1.0, "rake_norm": 0.9}),
+        ("Principal Component Analysis", {"is_heading": 1.0, "rake_norm": 0.9}),
+        ("Singular Value Decomposition", {"has_definition": 1.0, "rake_norm": 0.9}),
+        ("Convex Optimization", {"is_heading": 1.0, "rake_norm": 0.85}),
+        ("Lagrange Multipliers", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Asymptotic Complexity", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("NP-Completeness", {"is_heading": 1.0, "rake_norm": 0.85}),
+        ("Turing Machine", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Finite Automaton", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Context-Free Grammar", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Operating System Kernel", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Interrupt Handling", {"rake_norm": 0.8}),
+        ("Memory Hierarchy", {"is_heading": 1.0, "rake_norm": 0.85}),
+        ("Branch Prediction", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Instruction Pipelining", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Adaptive Immunity", {"is_heading": 1.0, "rake_norm": 0.8}),
+        ("Antibody Binding", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Gene Expression", {"is_heading": 1.0, "rake_norm": 0.8}),
+        ("Epigenetic Regulation", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Neural Plasticity", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Oxidative Stress", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Maxwell's Equations", {"is_heading": 1.0, "rake_norm": 0.85}),
+        ("Schrodinger Equation", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Photoelectric Effect", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Chemical Equilibrium", {"is_heading": 1.0, "rake_norm": 0.85}),
+        ("Covalent Bonding", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Activation Energy", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Nash Equilibrium", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Game Theory", {"is_heading": 1.0, "rake_norm": 0.8}),
+        ("Asymmetric Information", {"has_definition": 1.0, "rake_norm": 0.85}),
+        ("Moral Hazard", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Constitutional Review", {"has_definition": 1.0, "rake_norm": 0.8}),
+        ("Separation of Powers", {"is_heading": 1.0, "rake_norm": 0.85}),
     ]
 
     # --- NEGATIVES ---
@@ -678,6 +729,40 @@ def build_dataset() -> List[Tuple[str, int, Dict[str, float]]]:
         ("Vol. 12, No. 3", {"rake_norm": 0.15}),
         ("University of Stanford", {"rake_norm": 0.35}),
         ("Department of Computer Science", {"rake_norm": 0.35}),
+        # Real academic PDF paper boilerplate, grants, stats, captions, proof markers
+        ("Published as a conference paper at ICLR 2024", {"rake_norm": 0.3}),
+        ("Preprint. Under review.", {"rake_norm": 0.2}),
+        ("Proceedings of NeurIPS 2023", {"rake_norm": 0.3}),
+        ("Copyright © 2024 IEEE", {"rake_norm": 0.15}),
+        ("NSF Grant #1234567", {"rake_norm": 0.2}),
+        ("author@stanford.edu", {"rake_norm": 0.2}),
+        ("Corresponding author", {"rake_norm": 0.25}),
+        ("Equal contribution", {"rake_norm": 0.25}),
+        ("Table 1: Comparison of baselines", {"rake_norm": 0.35}),
+        ("Figure 2: Overview of the architecture", {"rake_norm": 0.35}),
+        ("Algorithm 1", {"is_heading": 1.0, "rake_norm": 0.25}),
+        ("Theorem 2", {"is_heading": 1.0, "rake_norm": 0.25}),
+        ("Lemma 3.1", {"is_heading": 1.0, "rake_norm": 0.2}),
+        ("Proof.", {"rake_norm": 0.15}),
+        ("Q.E.D.", {"rake_norm": 0.1}),
+        ("p < 0.001", {"rake_norm": 0.15}),
+        ("± 0.04", {"rake_norm": 0.05}),
+        ("Experimental Setup", {"is_heading": 1.0, "rake_norm": 0.35}),
+        ("Related Work", {"is_heading": 1.0, "rake_norm": 0.35}),
+        ("Future Work", {"is_heading": 1.0, "rake_norm": 0.35}),
+        ("Limitations", {"is_heading": 1.0, "rake_norm": 0.3}),
+        ("Broader Impact", {"is_heading": 1.0, "rake_norm": 0.3}),
+        ("Ethics Statement", {"is_heading": 1.0, "rake_norm": 0.3}),
+        ("Reproducibility Statement", {"is_heading": 1.0, "rake_norm": 0.3}),
+        ("Supplementary Material", {"is_heading": 1.0, "rake_norm": 0.3}),
+        ("Section 3.2", {"rake_norm": 0.2}),
+        ("Appendix B.1", {"rake_norm": 0.2}),
+        ("MIT Press, 2022", {"rake_norm": 0.2}),
+        ("Springer-Verlag, Berlin", {"rake_norm": 0.2}),
+        ("ISSN 1532-4435", {"rake_norm": 0.1}),
+        ("ISBN 978-0-262-03561-3", {"rake_norm": 0.1}),
+        ("Journal of Machine Learning Research", {"rake_norm": 0.35}),
+        ("IEEE Transactions on Pattern Analysis", {"rake_norm": 0.35}),
     ]
 
     neg_filler_dangling_chrome = [
