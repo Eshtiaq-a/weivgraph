@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Required for outbound HTTPS requests to NVIDIA NIM and Google Gemini APIs under Hardened Runtime -->
+  <key>com.apple.security.network.client</key>
+  <true/>
+  <!-- Required for native macOS Open/Save dialogs and user-selected file imports -->
+  <key>com.apple.security.files.user-selected.read-write</key>
+  <true/>
+  <!-- Required for AppleScript / osascript clipboard image extraction from NSPasteboard -->
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
+</dict>
+</plist>

@@ -46,9 +46,9 @@ jobs:
     permissions:
       contents: write
     env:
-      # True only when signing and notarization can both run. A partial set
-      # stays on the unsigned path so an empty certificate is never imported.
-      APPLE_SIGNING_READY: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && (secrets.APPLE_PASSWORD != '' || secrets.APPLE_APP_SPECIFIC_PASSWORD != '') }}
+      # True only when Developer ID certificate AND notarization credentials (either
+      # Apple ID + App-Specific Password OR App Store Connect API Key) are configured.
+      APPLE_SIGNING_READY: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && ((secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && (secrets.APPLE_PASSWORD != '' || secrets.APPLE_APP_SPECIFIC_PASSWORD != '')) || (secrets.APPLE_API_KEY != '' && secrets.APPLE_API_ISSUER != '' && secrets.APPLE_API_KEY_ID != '')) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -83,10 +83,31 @@ jobs:
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD != '' && secrets.APPLE_PASSWORD || secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
         run: pnpm tauri build --target universal-apple-darwin --bundles dmg
+
+      - name: Staple and verify Apple Notarization & Gatekeeper
+        if: env.APPLE_SIGNING_READY == 'true'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          if [ "${#dmgs[@]}" -eq 0 ]; then
+            echo "Expected a signed universal DMG" >&2
+            exit 1
+          fi
+          DMG="${dmgs[0]}"
+          APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/WeivGraph.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          xcrun stapler staple "$DMG" || true
+          xcrun stapler validate "$DMG"
+          spctl --assess --type open --context context:primary-signature -vv "$DMG"
 
       - name: Build universal app
         if: env.APPLE_SIGNING_READY != 'true'
