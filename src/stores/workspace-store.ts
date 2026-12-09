@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CaptureMode } from "@/contracts/assist";
+import type { CaptureMode, ClipboardInputResult } from "@/contracts/assist";
 import { WeivGraphError } from "@/contracts/errors";
 import type { IngestionResult } from "@/contracts/ingestion";
 import {
@@ -80,6 +80,7 @@ type WorkspaceStore = {
   captureScreenshotSource: (
     mode: CaptureMode,
   ) => Promise<{ cancelled: boolean; unauthorized: boolean; result: IngestionResult | null }>;
+  pasteFromClipboard: () => Promise<ClipboardInputResult | null>;
   removeSource: (sourceId: string) => Promise<void>;
   clearError: () => void;
 };
@@ -488,6 +489,23 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
         }
         set({ error: errorMessage(caught) });
         return { cancelled: false, unauthorized: false, result: null };
+      }
+    },
+
+    pasteFromClipboard: async () => {
+      const active = get().activeProject;
+      if (!active || !isTauri()) {
+        return null;
+      }
+      try {
+        const res = await api.readClipboardInput(active.id);
+        if (res.kind === "image" && res.result) {
+          await get().refreshSources();
+        }
+        return res;
+      } catch (caught) {
+        set({ error: errorMessage(caught) });
+        return null;
       }
     },
 

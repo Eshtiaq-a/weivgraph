@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   Camera,
   Check,
+  ClipboardPaste,
   Command,
   FilePlus2,
   FolderOpen,
@@ -133,6 +134,7 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
   const setDefaultView = useWorkspaceStore((s) => s.setDefaultView);
   const pickAndImportFiles = useWorkspaceStore((s) => s.pickAndImportFiles);
   const captureScreenshotSource = useWorkspaceStore((s) => s.captureScreenshotSource);
+  const pasteFromClipboard = useWorkspaceStore((s) => s.pasteFromClipboard);
 
   const aiBusyLabel = useAiStore((s) => s.busyLabel);
   const refreshAiConfig = useAiStore((s) => s.refreshConfig);
@@ -339,6 +341,28 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
     }
   }, [openInspectorTab, pickAndImportFiles]);
 
+  const handlePasteFromClipboard = useCallback(async () => {
+    const res = await pasteFromClipboard();
+    if (!res) {
+      setQuickNoteOpen(true);
+      return;
+    }
+    if (res.kind === "image" && res.result) {
+      openInspectorTab("sources");
+      setLastCaptureNotice({
+        sourceId: res.result.source.id,
+        title: res.result.source.title,
+      });
+      return;
+    }
+    if (res.kind === "text" && res.text) {
+      setPastedText(res.text);
+      setQuickNoteOpen(true);
+      return;
+    }
+    setQuickNoteOpen(true);
+  }, [openInspectorTab, pasteFromClipboard, setQuickNoteOpen]);
+
   const handleApplyProposal = useCallback(
     (built: BuiltProposalOps): boolean => {
       if (built.ops.length === 0) return false;
@@ -384,6 +408,8 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
           void handleCapture("window");
           break;
         case "paste_input":
+          void handlePasteFromClipboard();
+          break;
         case "quick_note":
           setQuickNoteOpen(true);
           break;
@@ -439,6 +465,7 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
       changeMode,
       handleCapture,
       handleImportFiles,
+      handlePasteFromClipboard,
       redoEdit,
       setCommandMenuOpen,
       setExportOpen,
@@ -709,6 +736,17 @@ export function GraphWorkspace({ graph: propGraph }: GraphWorkspaceProps) {
                 className="h-8 w-40 pl-8 text-xs"
               />
             </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void handlePasteFromClipboard()}
+              title="Paste image or text from clipboard"
+              className="h-8 gap-1.5 text-xs"
+            >
+              <ClipboardPaste className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Paste</span>
+            </Button>
             <Button
               type="button"
               size="sm"

@@ -17,6 +17,7 @@ import {
   aiAssistResultSchema,
   aiProposalOutcomeSchema,
   captureScreenshotResultSchema,
+  clipboardInputResultSchema,
   exportSaveImageResultSchema,
   sourcePreviewResultSchema,
   type AiAssistRequest,
@@ -106,6 +107,8 @@ export const api = {
     call("source_pick_and_import", ingestionList, req({ projectId })),
   captureScreenshot: (projectId: string, mode: CaptureMode) =>
     call("capture_screenshot", captureScreenshotResultSchema, req({ projectId, mode })),
+  readClipboardInput: (projectId: string) =>
+    call("clipboard_read_input", clipboardInputResultSchema, req({ projectId })),
   listSources: (projectId: string) =>
     call("source_list", sourceListResponseSchema, req({ projectId })),
   previewSource: (sourceId: string) =>
