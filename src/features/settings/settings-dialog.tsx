@@ -1017,7 +1017,7 @@ export function SettingsDialog() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface/85 p-4">
                 <div className="grid gap-0.5">
                   <h4 className="text-sm font-semibold text-foreground">
-                    WeivGraph v0.4.0
+                    WeivGraph v0.4.1
                   </h4>
                   <p className="text-xs text-foreground-secondary">
                     Replacing WeivGraph.app in Applications preserves all local projects and Keychain API keys.

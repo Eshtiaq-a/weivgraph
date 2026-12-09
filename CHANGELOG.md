@@ -5,6 +5,25 @@ All notable changes to **WeivGraph** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-09
+
+### Added
+
+- **Trained Offline ML Concept-Salience Classifier (`weivgraph-local-ml-v5`):**
+  - Trained a 32-feature L2-regularized Logistic Regression classifier (`scripts/train_local_concept_model.py`, embedded in `src-tauri/src/ai/local_model.rs`) on 436 multi-domain labeled academic & student examples with 5-fold stratified cross-validation (**98.85% OOF accuracy / 99.55% OOF precision / 0.9888 F1**).
+  - Keeps genuine concepts while filtering out raw code syntax across 7 languages, shell/SQL commands, academic citations (`Vaswani et al.`, `Fig. 3.2`, `arXiv:...`), generic headers (`Introduction`, `Overview`, `References`, `Conclusion`, `Related Work`), video/web UI chrome (`Subscribe`, `Privacy Policy`, `1080p HD`, timestamps), vague filler, dangling clauses, and OCR artifacts.
+  - Added a **Code-to-Concept Summarizer** that distills embedded code blocks into clean high-level concepts (`Node Structure`, `Dynamic Memory Allocation`, `List Traversal`, `Head Pointer Update`, helper routines) instead of raw syntax nodes.
+- **Native macOS Academic PDF Reading (`PDFKit` + `Apple Vision` OCR + Structure Normalizer):**
+  - Upgraded `src-tauri/src/extract/pdf.rs` to extract multi-column LaTeX/arXiv/Keynote/textbook PDFs via native macOS **`PDFKit`**, automatically falling back to **on-device Apple Vision OCR** on scanned/image-only PDF pages.
+  - Normalizes PDF ligatures, rejoins hyphenated line breaks, strips inline citations & boilerplate, promotes numbered academic headings (`2.1 Scaled Dot-Product Attention`) and textbook callouts (`Definition`, `Theorem`, `Lemma`), and truncates trailing `References`/`Bibliography` sections.
+- **Pure-Rust Offline NLP & Layout-Aware Vision OCR (`local_nlp.rs`, `vision_ocr.rs`):**
+  - Hybrid RAKE + Definition Mining + light English stemmer + 30+ singular/plural semantic relation triples + automatic 3-level TF-IDF topic clustering + layout-aware Vision OCR (same-row merging, wrapped bullet reconstruction, indentation nesting).
+- **Smooth Canvas Zoom Animations, Trackpad/Click-Drag Panning & Interactive MiniMap:**
+  - Fixed left-click drag panning (`panOnDrag`) and MacBook trackpad two-finger panning + pinch-to-zoom (`panOnScroll`, `zoomOnPinch`, `Shift + drag` box-select).
+  - Added smooth animated zoom-in/fly-to on **Inspector node click**, **node double-click**, **canvas double-click to fit**, toolbar controls, a live zero-rerender **Zoom % / Zoom to node** pill, and a pannable glass **MiniMap**.
+- **Zero-Warning Homebrew Cask & SHA-256 Verified macOS Installer:**
+  - Added [`Casks/weivgraph.rb`](Casks/weivgraph.rb) (`brew tap Eshtiaq-a/weivgraph ... && brew install --cask --no-quarantine weivgraph`), [`scripts/install-macos.sh`](scripts/install-macos.sh), and verifiable GitHub Actions build links in Release notes.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

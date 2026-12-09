@@ -1,6 +1,6 @@
 [package]
 name = "weivgraph"
-version = "0.4.0"
+version = "0.4.1"
 description = "WeivGraph — AI-powered visual knowledge workspace"
 authors = ["WeivGraph"]
 edition = "2021"

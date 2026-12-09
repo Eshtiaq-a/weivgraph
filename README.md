@@ -112,15 +112,27 @@ flowchart TB
 
 WeivGraph ships as a **Universal macOS Disk Image (`.dmg`)** supporting both **Apple Silicon (`arm64`)** and **Intel (`x86_64`)** Macs running **macOS 13 Ventura or newer**.
 
-1. Download **`WeivGraph_<version>_universal.dmg`** from [**GitHub Releases**](https://github.com/Eshtiaq-a/weivgraph/releases/latest).
+### Recommended (Zero Gatekeeper Warning — SHA-256 Verified)
+
+**Option A — Homebrew Cask:**
+```bash
+brew tap Eshtiaq-a/weivgraph https://github.com/Eshtiaq-a/weivgraph.git
+brew install --cask --no-quarantine weivgraph
+```
+
+**Option B — Verified 1-Line Installer** (downloads the DMG from GitHub Releases, verifies `.sha256`, installs to `/Applications`, and clears quarantine):
+```bash
+curl -fsSL https://raw.githubusercontent.com/Eshtiaq-a/weivgraph/main/scripts/install-macos.sh | bash
+```
+
+### Manual `.dmg` Download
+1. Download **`WeivGraph_<version>_universal.dmg`** from [**GitHub Releases**](https://github.com/Eshtiaq-a/weivgraph/releases/latest) (built directly from public source code by GitHub Actions with published `.sha256` checksums).
 2. Open the `.dmg` and drag **WeivGraph.app** into **Applications**.
-3. **First Launch (Ad-Hoc Signed Build):** Because community builds are ad-hoc signed (`codesign -s -`) without paid Apple notarization, macOS Gatekeeper prompts on first open:
-   - **Option A:** Right-click (or Control-click) **WeivGraph.app** in **Applications** → click **Open** → confirm **Open** (or allow via **System Settings → Privacy & Security → Open Anyway**).
-   - **Option B (Terminal one-liner):**
-     ```bash
-     xattr -dr com.apple.quarantine /Applications/WeivGraph.app
-     ```
-   - **Want Apple-Verified Zero-Warning Releases?** Hardened Runtime entitlements and automated `xcrun notarytool` + `xcrun stapler` verification are already wired into CI—see [`docs/MACOS_SIGNING.md`](docs/MACOS_SIGNING.md) for the 5-minute Apple Developer ID setup.
+3. Because community builds are ad-hoc signed (`codesign -s -`) without a paid \$99/yr Apple Developer notarization certificate, clear quarantine once in Terminal:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/WeivGraph.app
+   ```
+   *(Maintainers: Hardened Runtime entitlements and automated `xcrun notarytool` + `xcrun stapler` verification are already wired into CI — see [`docs/MACOS_SIGNING.md`](docs/MACOS_SIGNING.md).)*
 
 ### Updating an Existing Installation
 
