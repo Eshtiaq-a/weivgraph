@@ -97,6 +97,9 @@ pub fn fallback_eligible(err: &AppError) -> bool {
             let message = err.message.to_ascii_lowercase();
             message.contains("rate limit")
                 || message.contains("status 5")
+                || message.contains("status 404")
+                || message.contains("status 422")
+                || message.contains("status 400")
                 || message.contains("empty text")
         }
         _ => false,
@@ -142,7 +145,13 @@ mod tests {
         assert!(fallback_eligible(&AppError::provider(
             "NIM request failed (status 503)"
         )));
-        assert!(!fallback_eligible(&AppError::provider(
+        assert!(fallback_eligible(&AppError::provider(
+            "NIM request failed (status 404)"
+        )));
+        assert!(fallback_eligible(&AppError::provider(
+            "NIM request failed (status 422)"
+        )));
+        assert!(fallback_eligible(&AppError::provider(
             "NIM request failed (status 400)"
         )));
         assert!(fallback_eligible(&AppError::validation(

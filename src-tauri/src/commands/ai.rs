@@ -1241,7 +1241,7 @@ mod tests {
         let response = settings_response(&settings);
         assert_eq!(
             response.nim_vision_model,
-            "nvidia/nemotron-3.5-super-vl-120b-a12b"
+            "meta/llama-3.2-90b-vision-instruct"
         );
         assert_eq!(response.gemini_vision_model, "gemini-2.5-flash");
     }
@@ -1275,7 +1275,7 @@ mod tests {
         let gemini = GeminiProvider::new(Box::new(Scripted::new(vec![])));
         let result = analyze_image(&store, &settings, &nim, &gemini, loaded).unwrap();
         assert_eq!(result.provider, "nim");
-        assert_eq!(result.model, "nvidia/nemotron-3.5-super-vl-120b-a12b");
+        assert_eq!(result.model, "meta/llama-3.2-90b-vision-instruct");
         let source_id = imported[0].source.id.clone();
         assert!(result
             .proposal

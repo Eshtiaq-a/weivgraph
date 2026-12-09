@@ -17,8 +17,8 @@ export const AI_PROVIDER = "nim" as const;
 
 /** Change these only together with the matching Rust constants. */
 export const DEFAULT_NIM_BASE_URL = "https://integrate.api.nvidia.com/v1";
-export const DEFAULT_NIM_TEXT_MODEL = "nvidia/nemotron-3-super-120b-a12b";
-export const DEFAULT_NIM_VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+export const DEFAULT_NIM_TEXT_MODEL = "meta/llama-3.3-70b-instruct";
+export const DEFAULT_NIM_VISION_MODEL = "meta/llama-3.2-90b-vision-instruct";
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 export const DEFAULT_GEMINI_VISION_MODEL = "gemini-2.5-flash";
 

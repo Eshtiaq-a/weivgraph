@@ -17,8 +17,8 @@ use crate::error::AppError;
 #[allow(dead_code)]
 pub const PROVIDER_ID: &str = "nim";
 pub const DEFAULT_BASE_URL: &str = "https://integrate.api.nvidia.com/v1";
-pub const DEFAULT_TEXT_MODEL: &str = "nvidia/nemotron-3-super-120b-a12b";
-pub const DEFAULT_VISION_MODEL: &str = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+pub const DEFAULT_TEXT_MODEL: &str = "meta/llama-3.3-70b-instruct";
+pub const DEFAULT_VISION_MODEL: &str = "meta/llama-3.2-90b-vision-instruct";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NimConfig {
@@ -179,37 +179,60 @@ impl AiProvider for NimProvider {
 }
 
 impl NimProvider {
-    fn complete(&self, api_key: &str, prompt: &str) -> Result<ModelStep, AppError> {
-        let config = self.config();
-        let body = json!({
-            "model": config.text_model,
-            "messages": [{ "role": "user", "content": prompt }],
+    fn post_json_completion(
+        &self,
+        api_key: &str,
+        base_url: &str,
+        model: &str,
+        messages: Value,
+    ) -> Result<ModelStep, AppError> {
+        let url = endpoint(base_url, "chat/completions");
+        let body_with_format = json!({
+            "model": model,
+            "messages": messages,
             "temperature": 0.2,
-            "max_tokens": 8192,
+            "max_tokens": 4096,
             "stream": false,
-            "response_format": { "type": "json_object" },
-            "guided_json": {
-                "type": "object",
-                "properties": {
-                    "nodes": { "type": "array" },
-                    "edges": { "type": "array" },
-                    "removedNodeIds": { "type": "array" },
-                    "removedEdgeIds": { "type": "array" },
-                    "notes": { "type": ["string", "null"] }
-                },
-                "required": ["nodes", "edges"]
-            }
+            "response_format": { "type": "json_object" }
         });
-        let response = self.http.execute(&HttpRequest {
+        let mut response = self.http.execute(&HttpRequest {
             method: "POST",
-            url: endpoint(&config.base_url, "chat/completions"),
+            url: url.clone(),
             api_key: api_key.to_string(),
-            body: Some(body.to_string().into_bytes()),
+            body: Some(body_with_format.to_string().into_bytes()),
         })?;
+        // Some NIM vision/reasoning models reject `response_format: json_object` with 400/422.
+        // Retry once without `response_format`; our prompt + parser already enforce strict JSON.
+        if matches!(response.status, 400 | 422) {
+            let fallback_body = json!({
+                "model": model,
+                "messages": messages,
+                "temperature": 0.2,
+                "max_tokens": 4096,
+                "stream": false
+            });
+            response = self.http.execute(&HttpRequest {
+                method: "POST",
+                url,
+                api_key: api_key.to_string(),
+                body: Some(fallback_body.to_string().into_bytes()),
+            })?;
+        }
         if let Some(err) = status_error("NIM", response.status) {
-            return Err(err);
+            let detail = extract_nim_error_detail(&response.body, api_key);
+            let msg = match detail {
+                Some(d) => format!("{} ({model}): {d}", err.message),
+                None => format!("{} ({model})", err.message),
+            };
+            return Err(AppError::new(err.code, msg));
         }
         classify_nim(&response.body)
+    }
+
+    fn complete(&self, api_key: &str, prompt: &str) -> Result<ModelStep, AppError> {
+        let config = self.config();
+        let messages = json!([{ "role": "user", "content": prompt }]);
+        self.post_json_completion(api_key, &config.base_url, &config.text_model, messages)
     }
 
     fn complete_vision(
@@ -220,45 +243,52 @@ impl NimProvider {
         bytes: &[u8],
     ) -> Result<ModelStep, AppError> {
         let config = self.config();
-        let body = json!({
-            "model": config.vision_model,
-            "messages": [{
-                "role": "user",
-                "content": [
-                    { "type": "text", "text": prompt },
-                    {
-                        "type": "image_url",
-                        "image_url": { "url": super::image::data_url(mime, bytes) }
-                    }
-                ]
-            }],
-            "temperature": 0.2,
-            "max_tokens": 8192,
-            "stream": false,
-            "response_format": { "type": "json_object" },
-            "guided_json": {
-                "type": "object",
-                "properties": {
-                    "nodes": { "type": "array" },
-                    "edges": { "type": "array" },
-                    "removedNodeIds": { "type": "array" },
-                    "removedEdgeIds": { "type": "array" },
-                    "notes": { "type": ["string", "null"] }
-                },
-                "required": ["nodes", "edges"]
-            }
-        });
-        let response = self.http.execute(&HttpRequest {
-            method: "POST",
-            url: endpoint(&config.base_url, "chat/completions"),
-            api_key: api_key.to_string(),
-            body: Some(body.to_string().into_bytes()),
-        })?;
-        if let Some(err) = status_error("NIM", response.status) {
-            return Err(err);
-        }
-        classify_nim(&response.body)
+        let messages = json!([{
+            "role": "user",
+            "content": [
+                { "type": "text", "text": prompt },
+                {
+                    "type": "image_url",
+                    "image_url": { "url": super::image::data_url(mime, bytes) }
+                }
+            ]
+        }]);
+        self.post_json_completion(api_key, &config.base_url, &config.vision_model, messages)
     }
+}
+
+fn extract_nim_error_detail(body: &str, api_key: &str) -> Option<String> {
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let extracted = serde_json::from_str::<Value>(trimmed)
+        .ok()
+        .and_then(|v| {
+            v.pointer("/error/message")
+                .or_else(|| v.get("detail"))
+                .or_else(|| v.get("message"))
+                .and_then(Value::as_str)
+                .map(ToString::to_string)
+        })
+        .unwrap_or_else(|| trimmed.to_string());
+    let clean = redact(&extracted, api_key, 220);
+    if clean.is_empty() {
+        None
+    } else {
+        Some(clean)
+    }
+}
+
+/// Strip `<think>...</think>` reasoning preambles emitted by reasoning models before JSON.
+fn strip_reasoning_tags(text: &str) -> String {
+    let trimmed = text.trim();
+    if let Some(after_open) = trimmed.strip_prefix("<think>") {
+        if let Some(end_idx) = after_open.find("</think>") {
+            return after_open[end_idx + "</think>".len()..].trim().to_string();
+        }
+    }
+    trimmed.to_string()
 }
 
 pub fn endpoint(base: &str, path: &str) -> String {
@@ -286,7 +316,9 @@ fn classify_nim(body: &str) -> Result<ModelStep, AppError> {
         return Err(AppError::provider("NIM declined to generate a graph"));
     }
     match message.get("content") {
-        Some(Value::String(text)) if !text.trim().is_empty() => Ok(ModelStep::Text(text.clone())),
+        Some(Value::String(text)) if !text.trim().is_empty() => {
+            Ok(ModelStep::Text(strip_reasoning_tags(text)))
+        }
         _ => Ok(ModelStep::Repairable {
             rejected: body.to_string(),
             reason: "NIM returned no message content".to_string(),
@@ -365,7 +397,8 @@ mod tests {
         assert_eq!(graph.nodes.len(), 2);
         let (url, body) = http.calls.lock().unwrap()[0].clone();
         assert!(url.ends_with("/v1/chat/completions"));
-        assert!(body.contains("guided_json"));
+        assert!(!body.contains("guided_json"));
+        assert!(body.contains("response_format"));
         assert!(body.contains(DEFAULT_TEXT_MODEL));
         assert!(!body.contains(FAKE_KEY));
         assert_eq!(
@@ -380,6 +413,25 @@ mod tests {
         let provider = NimProvider::new(Box::new(http));
         let graph = provider.propose_graph(FAKE_KEY, "Photosynthesis.").unwrap();
         assert_eq!(graph.nodes.len(), 2);
+    }
+
+    #[test]
+    fn retries_without_response_format_on_422_and_strips_think_tags() {
+        let with_think = format!("<think>analyzing concepts</think>\n{}", fixture());
+        let http = std::sync::Arc::new(ScriptedHttp::new(vec![
+            Ok(HttpResponse {
+                status: 422,
+                body: serde_json::json!({"detail": "response_format not supported"}).to_string(),
+            }),
+            Ok(envelope(&with_think)),
+        ]));
+        let provider = NimProvider::new(Box::new(Shared(http.clone())));
+        let graph = provider.propose_graph(FAKE_KEY, "Photosynthesis.").unwrap();
+        assert_eq!(graph.nodes.len(), 2);
+        let calls = http.calls.lock().unwrap();
+        assert_eq!(calls.len(), 2);
+        assert!(calls[0].1.contains("response_format"));
+        assert!(!calls[1].1.contains("response_format"));
     }
 
     #[test]
