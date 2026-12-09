@@ -6,7 +6,7 @@
 
 **Turn unstructured screenshots, PDFs, lecture notes, and scattered thoughts into structured, editable visual knowledge.**
 
-*A local-first native macOS desktop workspace crafted with Tauri 2, Rust, SQLite, Liquid Glass chrome, and dual-engine AI (NVIDIA NIM + Google Gemini).*
+*A local-first native macOS desktop workspace crafted with Tauri 2, Rust, SQLite, Liquid Glass chrome, an **Instant Local Offline Engine + Apple Vision OCR** (zero API keys required), and optional Cloud AI (NVIDIA NIM + Google Gemini).*
 
 [![CI](https://github.com/Eshtiaq-a/weivgraph/actions/workflows/ci.yml/badge.svg)](https://github.com/Eshtiaq-a/weivgraph/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Eshtiaq-a/weivgraph?include_prereleases&label=macOS%20Universal%20DMG)](https://github.com/Eshtiaq-a/weivgraph/releases/latest)
@@ -53,11 +53,10 @@ Feed WeivGraph the way you naturally work on a Mac:
 - **Quick Note / Video Companion (`⌘⇧N`)** — Type or paste what you just understood from a lecture or tutorial and turn it into a structured graph with an optional focus prompt.
 - **Multi-Source Synthesis** — Check multiple PDFs, screenshots, and notes in the **Sources** inspector tab and synthesize them into a single unified knowledge graph with `sourceIds` provenance tracking.
 
-### 3. Dual-Engine AI (NVIDIA NIM + Google Gemini) with Reversible Review
-- **NVIDIA NIM + Google Gemini** — Run **NVIDIA NIM** (e.g. Nemotron 120B Text & VL) as primary and **Google Gemini** (`gemini-2.5-flash`) as automatic outage fallback—or flip primary/fallback and customize base URLs & model IDs in **Settings (`⌘,`)**.
-- **Long-Document Chunking & Multimodal Vision** — Automatically splits long PDFs along page/paragraph boundaries, analyzes slides/diagrams via vision models, deduplicates cross-chunk concepts, and repairs malformed model JSON before validation.
-- **Human-in-the-Loop Proposal Review** — AI never silently overwrites your work. Every generation opens a **Proposal Review** sheet where you can inspect nodes, edges, provenance tags, and warnings, then **Accept All**, **Accept Selected**, or **Discard** as **one atomic undoable step (`⌘Z`)**.
-- **7 Context-Aware AI Assist Actions** — Select any concept, link, or whole graph to **Expand Concept**, **Explain Concept**, **Summarize into Node**, **Explain Connection**, **Find Missing Connections**, **Improve Structure**, or **Simplify Graph**.
+### 3. Instant Local Engine (Default — Zero API Keys) + Optional Cloud AI
+- **Instant Local Mode (Default, Offline, < 0.3s)** — Works immediately on first launch with **zero API keys, zero network latency, and zero rate limits**. Our native Rust structural parser extracts hierarchies, definitions, prose relation cues, and cross-concept links from Notes, Markdown, and PDFs, while **on-device Apple Vision OCR** (`VNRecognizeTextRequest`) reads screenshots and lecture slides in ~0.2s. All 7 inspector assist actions (*Expand*, *Explain*, *Summarize*, *Find Missing Connections*, *Improve*, *Simplify*) work offline too.
+- **Optional Cloud AI (NVIDIA NIM + Google Gemini)** — Switch to **Cloud AI** anytime in **Settings (`⌘,`) → AI Providers** to run **NVIDIA NIM** (e.g. Nemotron 120B Text & VL) as primary and **Google Gemini** (`gemini-2.5-flash`) as automatic outage fallback, with long-document chunking, multimodal vision, and JSON repair.
+- **Human-in-the-Loop Proposal Review** — Neither the local engine nor Cloud AI ever silently overwrites your work. Every generation opens a **Proposal Review** sheet where you can inspect nodes, edges, provenance tags, and warnings, then **Accept All**, **Accept Selected**, or **Discard** as **one atomic undoable step (`⌘Z`)**.
 
 ### 4. Native macOS Craftsmanship & Liquid Glass
 - **Unified Overlay Chrome** — Inset macOS traffic lights, native `NSVisualEffectView` sidebar vibrancy, and a disciplined **Liquid Glass** chrome layer (`src/app/liquid-glass.css`) restricted strictly to toolbars, sidebars, and floating islands so canvas typography stays razor-sharp.

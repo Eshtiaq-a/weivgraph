@@ -5,6 +5,16 @@ All notable changes to **WeivGraph** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-09
+
+### Added
+
+- **Instant Local Offline Engine (Default — Zero API Key, Zero Network, < 0.3s):**
+  - **Offline Rust Knowledge Graph Extractor (`src-tauri/src/ai/local.rs`):** Turns Markdown headings, nested bullet trees, `Term: Definition` lines, PDF pages, `[[WikiLinks]]`, prose relation cues (`example_of`, `contradicts`, `supports`, `derived_from`, `parent_of`), and shared-concept cross-links into validated, deduplicated `KnowledgeGraph` proposals with automatic `kind` classification (`concept`, `fact`, `question`, `source`) — with zero API keys, zero cloud latency, and zero rate-limit errors.
+  - **Native macOS Apple Vision OCR (`src-tauri/src/extract/vision_ocr.rs`):** Screenshots, slides, and imported images (PNG/JPG/WebP) are analyzed completely on-device using macOS's built-in Apple Vision framework (`VNRecognizeTextRequest`), converting visual text hierarchy and bounding-box heights into structured headings and bullets in ~0.2s.
+  - **Offline Local Assist (`ai_assist`):** All 7 inspector assist actions (*Expand Concept*, *Explain Concept*, *Summarize into Node*, *Explain Connection*, *Find Missing Connections*, *Improve Structure*, and *Simplify Graph*) now work instantaneously offline in Instant Local mode.
+  - **Engine Mode Toggle in Settings (`⌘,`):** **Instant Local** is now the default engine out of the box; users who want deeper LLM synthesis can opt into **Cloud AI (NVIDIA NIM + Google Gemini)** anytime from **Settings → AI Providers** or the sidebar status pill.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added
