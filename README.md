@@ -46,6 +46,7 @@ Switch instantaneously (`⌘1`–`⌘4`) without ever losing data, node descript
 
 ### 2. Zero-Friction Native macOS Input Surfaces
 Feed WeivGraph the way you naturally work on a Mac:
+- **Always-Accessible Top Menu Bar Icon** — WeivGraph sits right in your macOS menu bar (next to Wi-Fi, Battery, and Control Center) with a monochrome template icon. Click it from any app to **Open WeivGraph**, **Paste from Clipboard** (images or text), **Capture Screen Region**, or open a **Quick Note**—and closing the window hides WeivGraph to the menu bar for instant recall.
 - **Region & Window Screenshot Capture (`⌘⇧2` / `⌘⌥2`)** — Invokes macOS native interactive crosshairs (`screencapture`), imports the image into your space, and offers one-click vision graph generation (with guided Screen Recording permission recovery).
 - **Clipboard Paste (`⌘V`)** — Press `⌘⌃⇧4` anywhere on macOS, switch to WeivGraph, and press `⌘V` to ingest clipboard screenshots directly—or paste text/transcripts straight into a prefilled Quick Note.
 - **Full-Window Drag & Drop + Native Picker (`⌘O`)** — Drop **PDF**, **PNG**, **JPG**, **WebP**, **Markdown (`.md`)**, or **Text (`.txt`)** files anywhere on the canvas. Every file is magic-byte verified and checksummed in Rust.
@@ -120,6 +121,7 @@ WeivGraph ships as a **Universal macOS Disk Image (`.dmg`)** supporting both **A
      ```bash
      xattr -dr com.apple.quarantine /Applications/WeivGraph.app
      ```
+   - **Want Apple-Verified Zero-Warning Releases?** Hardened Runtime entitlements and automated `xcrun notarytool` + `xcrun stapler` verification are already wired into CI—see [`docs/MACOS_SIGNING.md`](docs/MACOS_SIGNING.md) for the 5-minute Apple Developer ID setup.
 
 ### Updating an Existing Installation
 
@@ -271,6 +273,7 @@ weivgraph/
 | [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) | SQLite tables, foreign keys, and transactional revision persistence |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | Local-first threat model, macOS Keychain isolation, and least-privilege capabilities |
 | [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md) | Versioning, universal macOS DMG packaging, ad-hoc signing, and optional notarization |
+| [`docs/MACOS_SIGNING.md`](docs/MACOS_SIGNING.md) | 5-minute Apple Developer ID signing & notarization setup to eliminate Gatekeeper warnings |
 | [`HANDOFF.md`](HANDOFF.md) | Complete engineering audit, command inventory, and verification log |
 
 ---

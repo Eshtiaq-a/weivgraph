@@ -5,6 +5,14 @@ All notable changes to **WeivGraph** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-09
+
+### Added
+
+- **macOS Top Menu Bar Icon (System Tray):** Monochrome adaptive template icon (`src-tauri/icons/tray-template.png`, `src-tauri/src/tray.rs`) always accessible in the macOS menu bar with quick actions: **Open WeivGraph**, **Paste from Clipboard**, **Capture Screen Region**, **Capture Window**, **Quick Note…**, **Import Files…**, and **Quit WeivGraph**. Closing the main window on macOS keeps WeivGraph ready in the menu bar and restores cleanly from either the tray or Dock.
+- **Instant Clipboard Paste from Menu Bar & Top Toolbar (`clipboard_read_input`):** Reads macOS clipboard images (PNG or TIFF auto-converted via `sips`) directly into the active space as ready image sources—or prefills Quick Note with clipboard text—without browser paste permission popups.
+- **Apple Developer ID Hardened Runtime & Notarization Pipeline:** Added `src-tauri/entitlements.plist`, enabled `"hardenedRuntime": true`, upgraded `.github/workflows/release.yml` with App Store Connect API Key support, `xcrun stapler staple`/`validate`, and `spctl --assess` Gatekeeper verification, and added [`docs/MACOS_SIGNING.md`](docs/MACOS_SIGNING.md).
+
 ## [0.2.0] - 2026-12-09
 
 ### Added
