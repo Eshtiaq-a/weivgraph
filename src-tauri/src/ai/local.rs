@@ -17,6 +17,9 @@ use crate::error::AppError;
 use crate::limits;
 
 use super::assist::{sanitize_assist_proposal, AssistAction};
+use super::local_model::{
+    extract_concepts_from_code, is_code_line, should_keep_concept, CandidateContext,
+};
 use super::local_nlp::{
     build_idf, classify_concept_kind, clean_document_text, cluster_concepts_into_themes,
     detect_relation_cue, extract_prose_concepts, extract_semantic_relations, format_concept_label,
@@ -27,7 +30,7 @@ use super::merge::{merge_proposals, normalize_label_key, PartialProposal};
 use super::parse::{AiGraphResponse, AiProposalEdge, AiProposalNode};
 
 pub const LOCAL_PROVIDER_ID: &str = "local";
-pub const LOCAL_MODEL_ID: &str = "weivgraph-local-v2";
+pub const LOCAL_MODEL_ID: &str = "weivgraph-local-ml-v3";
 
 const MAX_NODES_PER_SEGMENT: usize = 36;
 const MAX_LOCAL_CROSS_EDGES: usize = 16;
@@ -760,16 +763,113 @@ fn is_structured_input(text: &str) -> bool {
     structured >= 2 && (structured * 100 / non_empty) >= 35
 }
 
+/// Separate programming code lines (and fenced ``` blocks) from natural-language
+/// headings, bullets, and prose so code syntax is distilled semantically instead of
+/// becoming noisy syntax nodes.
+fn partition_code_and_text(text: &str) -> (String, Vec<String>) {
+    let mut prose_lines: Vec<&str> = Vec::new();
+    let mut code_lines: Vec<String> = Vec::new();
+    let mut in_fence = false;
+
+    for raw_line in text.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            if !trimmed.is_empty() {
+                code_lines.push(trimmed.to_string());
+            }
+            continue;
+        }
+        if !trimmed.is_empty() && is_code_line(trimmed) {
+            code_lines.push(trimmed.to_string());
+        } else {
+            prose_lines.push(raw_line);
+        }
+    }
+
+    (prose_lines.join("\n"), code_lines)
+}
+
 fn build_segment_graph(
     text: &str,
     title_hint: Option<&str>,
     focus_terms: &HashSet<String>,
 ) -> AiGraphResponse {
-    if is_structured_input(text) {
-        build_structured_graph(text, title_hint, focus_terms)
+    let (clean_text, code_lines) = partition_code_and_text(text);
+    let trimmed_text = clean_text.trim();
+
+    let mut response = if trimmed_text.is_empty() {
+        AiGraphResponse {
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            removed_node_ids: Vec::new(),
+            removed_edge_ids: Vec::new(),
+            notes: None,
+        }
+    } else if is_structured_input(trimmed_text) {
+        build_structured_graph(trimmed_text, title_hint, focus_terms)
     } else {
-        build_prose_graph(text, title_hint, focus_terms)
+        build_prose_graph(trimmed_text, title_hint, focus_terms)
+    };
+
+    // Distill any embedded code blocks into clean high-level concepts (e.g. Node Structure,
+    // Dynamic Memory Allocation, List Traversal) and attach under the root concept.
+    let code_concepts = extract_concepts_from_code(&code_lines);
+    if !code_concepts.is_empty() {
+        if response.nodes.is_empty() {
+            let root_label = title_hint
+                .map(format_concept_label)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Code Architecture".to_string());
+            response.nodes.push(AiProposalNode {
+                temp_id: "tmp_n0".to_string(),
+                label: root_label,
+                summary: Some("Core concepts distilled from code.".to_string()),
+                kind: "concept".to_string(),
+                props: Map::new(),
+                source_ids: Vec::new(),
+            });
+        }
+        let root_tid = response.nodes[0].temp_id.clone();
+        for cc in code_concepts {
+            let norm = normalize_label_key(&cc.label);
+            if response
+                .nodes
+                .iter()
+                .any(|n| normalize_label_key(&n.label) == norm)
+            {
+                continue;
+            }
+            let tid = format!("tmp_nc{}", response.nodes.len());
+            response.nodes.push(AiProposalNode {
+                temp_id: tid.clone(),
+                label: cc.label,
+                summary: Some(cc.summary),
+                kind: cc.kind.to_string(),
+                props: Map::new(),
+                source_ids: Vec::new(),
+            });
+            response.edges.push(AiProposalEdge {
+                temp_id: format!("tmp_ec{}", response.edges.len()),
+                source_ref: root_tid.clone(),
+                target_ref: tid,
+                relation: limits::HIERARCHY_RELATION.to_string(),
+                label: None,
+                weight: Some(0.8),
+                props: Map::new(),
+            });
+        }
+        response.notes = Some(format!(
+            "Extracted {} high-signal concepts and {} links offline (Local ML Engine v3).",
+            response.nodes.len(),
+            response.edges.len()
+        ));
     }
+
+    response
 }
 
 /// Intelligent Prose Pipeline:
@@ -1011,6 +1111,22 @@ fn build_structured_graph(
         }
         let cleaned = format_concept_label(&label);
         if cleaned.is_empty() {
+            return None;
+        }
+        // ML salience gate: reject code syntax, OCR fragments, raw variables, and filler phrases.
+        let ctx = CandidateContext {
+            has_definition: summary.as_deref().is_some_and(|s| s.len() >= 12),
+            is_heading: summary.is_none(),
+            rake_norm: 0.65,
+            tfidf_norm: 0.65,
+            mention_spread: 0.4,
+            in_relation: false,
+            focus_match: !focus_terms.is_empty()
+                && stemmed_tokens(&cleaned)
+                    .iter()
+                    .any(|st| focus_terms.contains(st)),
+        };
+        if !should_keep_concept(&cleaned, ctx) {
             return None;
         }
         let norm = normalize_label_key(&cleaned);
@@ -1639,5 +1755,96 @@ FlashAttention optimizes memory bandwidth and reduces GPU HBM traffic during tra
 
         let explained = run_local_assist(AssistAction::ExplainNode, &graph, &[n1], &[]).unwrap();
         assert!(explained.text.unwrap().contains("Transformer Attention"));
+    }
+
+    #[test]
+    fn filters_code_lines_and_ocr_junk_from_linked_list_slide_and_keeps_real_concepts() {
+        // Reproduces the exact Linked List C code screenshot OCR output.
+        let slide = "\
+# Linked list
+## Insertion
+the beginning
+the End
+#include <stdio.h>
+#include <stdlib.h>
+struct node {
+int data
+struct node *next
+};
+int main() {
+struct node *head = malloc(sizeof(struct node));
+struct node *ptr = malloc(sizeof(struct node));
+struct node *newNode = malloc(sizeof(struct node));
+head = newNo de
+ptr = head
+while (ptr != NULL) {
+= NULL) {
+printf(\"%d \", ptr
+ptr = ptr
+}
+";
+        let (proposal, warnings) = generate_local_graph(
+            &[LocalSegment {
+                source_id: Some("44444444-4444-4444-8444-444444444444".to_string()),
+                title: Some("Linked List Slide".to_string()),
+                text: slide.to_string(),
+            }],
+            None,
+        )
+        .unwrap();
+
+        assert!(warnings.is_empty());
+        let labels: Vec<&str> = proposal.nodes.iter().map(|n| n.label.as_str()).collect();
+
+        // Real concepts MUST be kept!
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.to_ascii_lowercase().contains("linked list")),
+            "expected Linked List in {labels:?}"
+        );
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.to_ascii_lowercase().contains("insertion")),
+            "expected Insertion in {labels:?}"
+        );
+        assert!(
+            labels.contains(&"Node Structure"),
+            "expected distilled Node Structure in {labels:?}"
+        );
+        assert!(
+            labels.contains(&"Dynamic Memory Allocation"),
+            "expected distilled Dynamic Memory Allocation in {labels:?}"
+        );
+        assert!(
+            labels.contains(&"List Traversal"),
+            "expected distilled List Traversal in {labels:?}"
+        );
+
+        // Raw C code syntax, OCR garbage, and vague fragments MUST NOT pollute the graph!
+        for forbidden in [
+            "#include",
+            "malloc",
+            "printf",
+            "while (",
+            "= NULL",
+            "int main",
+            "int data",
+            "ptr =",
+            "newNo de",
+            "the beginning",
+            "the End",
+        ] {
+            assert!(
+                !labels.iter().any(|l| l
+                    .to_ascii_lowercase()
+                    .contains(&forbidden.to_ascii_lowercase())),
+                "forbidden code/junk node {forbidden:?} leaked into {labels:?}"
+            );
+        }
+
+        let serialized = serde_json::to_string(&proposal).unwrap();
+        parse_model_graph(&serialized).expect("ML-filtered slide proposal passes strict schema");
     }
 }

@@ -12,6 +12,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::limits;
 
+use super::local_model::{score_concept_salience, CandidateContext, KEEP_THRESHOLD};
+
 /// Comprehensive English stopwords (function words + generic prose filler).
 const STOPWORDS: &[&str] = &[
     "a",
@@ -888,12 +890,33 @@ pub fn extract_prose_concepts(
         }
     }
 
-    // 3. Rank concepts (multi-sentence mentions get a strong salience multiplier).
-    let mut ranked: Vec<(String, Agg)> = agg.into_iter().collect();
-    for (_, a) in &mut ranked {
-        let spread = (a.sentence_indices.len() as f64).ln_1p();
-        a.score *= 1.0 + 0.65 * spread;
-    }
+    // 3. Score and filter concepts through the trained Logistic Regression salience classifier.
+    let max_raw_score = agg.values().map(|a| a.score).fold(1.0f64, f64::max);
+    let mut ranked: Vec<(String, Agg)> = agg
+        .into_iter()
+        .filter_map(|(key, mut a)| {
+            let spread = (a.sentence_indices.len() as f64).ln_1p();
+            let rake_norm = (a.score / max_raw_score).clamp(0.0, 1.0);
+            let stems = stemmed_tokens(&a.best_label);
+            let focus_match =
+                !focus_terms.is_empty() && stems.iter().any(|st| focus_terms.contains(st));
+            let ctx = CandidateContext {
+                has_definition: a.is_defined,
+                is_heading: false,
+                rake_norm,
+                tfidf_norm: (0.3 + 0.7 * rake_norm).min(1.0),
+                mention_spread: spread,
+                in_relation: false,
+                focus_match,
+            };
+            let prob = score_concept_salience(&a.best_label, ctx);
+            if prob < KEEP_THRESHOLD {
+                return None;
+            }
+            a.score *= (1.0 + 0.65 * spread) * (0.4 + prob);
+            Some((key, a))
+        })
+        .collect();
     ranked.sort_by(|a, b| {
         b.1.score
             .partial_cmp(&a.1.score)
