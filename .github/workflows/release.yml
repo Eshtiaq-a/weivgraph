@@ -189,23 +189,39 @@ jobs:
             echo "|---|---|---|---|---|"
             echo "| \`${DMG_NAME}\` | Universal (\`arm64\` Apple Silicon + \`x86_64\` Intel) | 13.0+ (Ventura or newer) | ${DMG_MIB} | \`${SHA_VALUE}\` |"
             echo ""
-            echo "### Fresh Installation"
+            echo "### Recommended Install (No Gatekeeper Warning — SHA-256 Verified)"
+            echo ""
+            echo "**Option A — Homebrew Cask:**"
+            echo '```bash'
+            echo 'brew tap Eshtiaq-a/weivgraph https://github.com/Eshtiaq-a/weivgraph.git'
+            echo 'brew install --cask --no-quarantine weivgraph'
+            echo '```'
+            echo ""
+            echo "**Option B — Verified 1-Line Installer** (downloads the DMG, verifies SHA-256, installs to \`/Applications\`):"
+            echo '```bash'
+            echo "curl -fsSL https://raw.githubusercontent.com/Eshtiaq-a/weivgraph/v${VERSION_NO_V}/scripts/install-macos.sh | bash -s -- ${VERSION_NO_V}"
+            echo '```'
+            echo ""
+            echo "### Manual DMG Installation"
             echo "1. Download **\`${DMG_NAME}\`** below, open the disk image, and drag **WeivGraph** to **Applications**."
-            echo "2. On first launch, right-click **WeivGraph.app** in **Applications** and choose **Open** (or use **System Settings → Privacy & Security → Open Anyway**)."
-            echo "3. If macOS Gatekeeper still blocks the ad-hoc signed bundle, clear quarantine once in Terminal:"
+            echo "2. Because this is a free open-source build without a paid \$99/yr Apple Developer notarization certificate, macOS shows an \"Apple could not verify\" notice on manual DMG downloads. Clear quarantine once in Terminal:"
             echo ""
             echo '```bash'
             echo 'xattr -dr com.apple.quarantine /Applications/WeivGraph.app'
             echo '```'
             echo ""
+            echo "### Verifiable Open-Source Build"
+            echo "- Built directly from public source code by GitHub Actions: [View Build Log](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+            echo "- SHA-256 checksum: \`${SHA_VALUE}\` (also attached as \`${DMG_NAME}.sha256\`)"
+            echo ""
             echo "### Updating an Existing Installation (Zero Data Loss)"
-            echo "1. Quit WeivGraph (\`⌘Q\`), open **\`${DMG_NAME}\`**, drag **WeivGraph** to **Applications**, and click **Replace**."
+            echo "1. Quit WeivGraph (\`⌘Q\`) and re-run \`brew upgrade --cask --no-quarantine weivgraph\`, the verified installer, or drag **WeivGraph** from **\`${DMG_NAME}\`** into **Applications** and click **Replace**."
             echo "2. All existing projects & graphs (\`~/Library/Application Support/com.weivgraph.app/\`) and macOS Keychain API keys (**NVIDIA NIM** & **Google Gemini**) are preserved automatically."
             echo ""
             if [ "$APPLE_SIGNING_READY" = "true" ]; then
               echo "> **Code Signing:** Developer ID signed and Apple notarized."
             else
-              echo '> **Code Signing:** Ad-hoc signed (`codesign -s -`) for Apple Silicon & Intel compatibility (not Apple notarized).'
+              echo '> **Code Signing:** Ad-hoc signed (`codesign -s -`) open-source community build (verifiable via the GitHub Actions run & SHA-256 above).'
             fi
           } > "$NOTES"
 
