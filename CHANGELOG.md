@@ -1,28 +1,42 @@
 # Changelog
 
-All notable changes to weivgraph will be documented in this file.
+All notable changes to **WeivGraph** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-09
 
 ### Added
 
-- Shared domain and IPC contracts (`src/domain`, `src/contracts`), unapplied SQLite migration, and shell error boundary. Graph editing, Gemini, ingestion, and export are not implemented.
-- weivgraph product documentation set under `docs/` (requirements, architecture, data model, UI/UX, AI pipeline, security, roadmap, release process).
-- Cursor rules enforcing architecture and coding standards.
-- Tauri 2 + React + TypeScript + Vite application foundation.
-- Design system: semantic tokens, light/dark/system themes with persistence, reusable UI + layout components, showcase (`docs/DESIGN_SYSTEM.md`).
-- Tailwind CSS + shadcn/ui architecture, Zustand, Zod.
-- ESLint, Prettier, and Vitest tooling.
-- Typed Rust IPC command `get_app_info` with frontend service wrapper.
-- Folder structure under `src/` and `src-tauri/` (including `capabilities/` and `migrations/`).
+- **Four Synchronized Graph Projections**: Canonical renderer-independent `KnowledgeGraph` domain model (`src/domain/graph`) projected live across **Knowledge Graph**, **Mind Map**, **Tree Diagram**, and **Concept Cards** (`⌘1`–`⌘4`) with ELK.js automatic layouts and zero data loss across mode switches.
+- **Native macOS Liquid Glass Experience**:
+  - Overlay unified titlebar (`titleBarStyle: "Overlay"`, inset traffic lights, WKWebView drag regions), native `NSVisualEffectView` sidebar vibrancy, and layered Liquid Glass chrome (`src/app/liquid-glass.css`) with automatic opaque fallbacks for *Reduce Transparency* and *Increase Contrast*.
+  - Full native macOS menu bar (**WeivGraph**, **File**, **Edit**, **View**, **Window**) wired to workspace actions, plus a Spotlight-style **Command Menu (`⌘K`)**.
+  - Collapsible three-region desktop layout (Project Spaces Sidebar, Interactive XYFlow Canvas, and 3-tab Details / Sources / AI Assist Inspector) with Light, Dark, and System themes.
+- **Zero-Friction macOS Input Surfaces**:
+  - **Screen Capture (`⌘⇧2` Region / `⌘⌥2` Window)** powered by native macOS `screencapture` with guided Screen Recording permission recovery (`ScreenPermissionDialog`).
+  - **Global Clipboard Paste (`⌘V`)** converting clipboard images directly into project image sources and pasted text into prefilled Quick Notes.
+  - **Full-Window Drag & Drop** (native Tauri filesystem paths + HTML5 File byte fallback) and **Native File Picker (`⌘O`)** via `tauri-plugin-dialog` supporting PDF (page-numbered extraction), PNG, JPEG, WebP, Markdown, and plain text with magic-byte verification.
+  - **Quick Note / Video Notes Composer (`⌘⇧N`)** and **Multi-Source Synthesis** in the Sources panel to combine multiple PDFs, screenshots, and notes into one unified graph with `sourceIds` provenance.
+- **Dual-Provider AI Engine (NVIDIA NIM + Google Gemini)**:
+  - **NVIDIA NIM** primary provider + **Google Gemini** automatic outage fallback (user-switchable in **Settings `⌘,`**), with separate credentials isolated in **macOS Keychain** (`security-framework`) and persistent model/endpoint preferences.
+  - Paragraph- and page-aware chunking (`ai_generate`), multimodal screenshot/slide vision analysis, cross-chunk concept deduplication, single-repair JSON recovery, and hierarchy cycle/multi-parent conflict demotion.
+  - **Reversible Proposal Review Dialog** (*Accept All*, *Accept Selected*, *Discard*) committing AI results as a single undoable `GraphPatch`.
+  - **7 Context-Aware AI Assist Actions (`ai_assist`)**: *Expand Concept*, *Explain Concept*, *Summarize into Node*, *Explain Connection*, *Find Missing Connections*, *Improve Structure*, and *Simplify Graph*.
+- **Local-First SQLite Persistence & High-DPI Export**:
+  - Multi-project SQLite repository layer (`rusqlite` bundled) with debounced transactional autosave, live save-status indicator, and bounded 100-step undo/redo.
+  - `2×` Retina **PNG** (with full typography, node badges, summaries, and edge labels) and vector **SVG** export (full graph or selected nodes; light, dark, or transparent background) saved via the native macOS Save panel (`⌘E`).
+  - Built-in **Check for Updates…** launcher in Settings (`⌘,`) and automated Universal macOS DMG GitHub Release workflow (`.github/workflows/release.yml`).
 
-### Changed
+### Fixed
 
-- Locked product name to **weivgraph** and v1 AI provider to **Google Gemini API**.
+- Resolved macOS release build proc-macro symbol stripping (`[profile.release] strip = "debuginfo"` + `[profile.release.build-override] strip = false`).
+- Enforced explicit cascading edge and layout deletion ops when applying AI `Simplify` node removals on the frontend undo stack.
+- Added Tauri v2 window dragging (`core:window:allow-start-dragging`) and `x-apple.systempreferences:*` URL opener scope capabilities.
 
-### Notes
+## [0.1.0-alpha.1] - 2026-12-08
 
-- Graph editor, SQLite persistence, and Gemini integration are not part of this foundation milestone.
+### Added
+
+- Initial Tauri 2 + React 19 + TypeScript + Vite scaffold, design system tokens, shared domain/IPC Zod schemas, SQLite repositories, and unsigned macOS DMG GitHub Actions workflow.

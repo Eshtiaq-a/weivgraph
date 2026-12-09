@@ -1,88 +1,280 @@
+<div align="center">
+
+<img src="src-tauri/icons/128x128@2x.png" alt="WeivGraph App Icon" width="112" height="112" />
+
 # WeivGraph
 
-**WeivGraph** is a local-first macOS visual knowledge management desktop application. Capture screenshots, paste video notes or scattered thoughts, drop PDFs, images, or Markdown files, and turn unstructured inputs into editable, interconnected visual knowledge across four synchronized projections: **Knowledge Graph**, **Mind Map**, **Tree Diagram**, and **Concept Cards**.
+**Turn unstructured screenshots, PDFs, lecture notes, and scattered thoughts into structured, editable visual knowledge.**
 
-> **Agent / Developer Handoff:** See [`HANDOFF.md`](HANDOFF.md) for the complete architecture summary, file ownership map, implemented Tauri IPC commands, and test verification checklist.
+*A local-first native macOS desktop workspace crafted with Tauri 2, Rust, SQLite, Liquid Glass chrome, and dual-engine AI (NVIDIA NIM + Google Gemini).*
 
-## Stack
+[![CI](https://github.com/Eshtiaq-a/weivgraph/actions/workflows/ci.yml/badge.svg)](https://github.com/Eshtiaq-a/weivgraph/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Eshtiaq-a/weivgraph?include_prereleases&label=macOS%20Universal%20DMG)](https://github.com/Eshtiaq-a/weivgraph/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-macOS%2013%2B%20(Apple%20Silicon%20%26%20Intel)-111111?logo=apple)](https://github.com/Eshtiaq-a/weivgraph/releases/latest)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2.x-24C8DB?logo=tauri&logoColor=white)](https://v2.tauri.app/)
+[![Rust](https://img.shields.io/badge/Rust-1.94-000000?logo=rust)](src-tauri/Cargo.toml)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](package.json)
+
+[**Download Latest Universal `.dmg`**](https://github.com/Eshtiaq-a/weivgraph/releases/latest) · [**Architecture**](docs/ARCHITECTURE.md) · [**AI Pipeline**](docs/AI_PIPELINE.md) · [**Security Model**](docs/SECURITY.md) · [**Changelog**](CHANGELOG.md)
+
+</div>
+
+---
+
+## Why WeivGraph?
+
+People consume dense information every day—pausing educational videos, screenshotting lecture slides, reading multi-page PDFs, and jotting down raw ideas—yet organizing that understanding visually still requires tedious manual diagramming.
+
+**WeivGraph closes the gap between consuming information and seeing how concepts connect:**
+
+```text
+INPUT  ──▶  EXTRACTION  ──▶  AI STRUCTURING  ──▶  4 LIVE VIEWS  ──▶  EDITING  ──▶  RETINA EXPORT
+```
+
+Instead of returning another wall of chat text, WeivGraph extracts concepts, hierarchies, and typed relationships into a **renderer-independent knowledge graph** stored locally on your Mac in SQLite—projected live as a **Knowledge Graph**, **Mind Map**, **Tree Diagram**, or **Concept Cards**.
+
+---
+
+## Highlights
+
+### 1. Four Synchronized Views, One Canonical Graph
+Switch instantaneously (`⌘1`–`⌘4`) without ever losing data, node descriptions, or relationships:
+- **Mind Map (`⌘1`)** — Radial ELK layout expanding outward from core ideas into primary and secondary branches.
+- **Tree Diagram (`⌘2`)** — Clean top-down parent–child hierarchy governed by single-parent acyclic `parent_of` invariants.
+- **Knowledge Graph (`⌘3`)** — Free-form directed & cross-branch semantic network (`parent_of`, `related_to`, `supports`, `contradicts`, `example_of`, `derived_from`).
+- **Concept Cards (`⌘4`)** — Structured visual study cards displaying summaries, node types, and incoming/outgoing links.
+
+### 2. Zero-Friction Native macOS Input Surfaces
+Feed WeivGraph the way you naturally work on a Mac:
+- **Region & Window Screenshot Capture (`⌘⇧2` / `⌘⌥2`)** — Invokes macOS native interactive crosshairs (`screencapture`), imports the image into your space, and offers one-click vision graph generation (with guided Screen Recording permission recovery).
+- **Clipboard Paste (`⌘V`)** — Press `⌘⌃⇧4` anywhere on macOS, switch to WeivGraph, and press `⌘V` to ingest clipboard screenshots directly—or paste text/transcripts straight into a prefilled Quick Note.
+- **Full-Window Drag & Drop + Native Picker (`⌘O`)** — Drop **PDF**, **PNG**, **JPG**, **WebP**, **Markdown (`.md`)**, or **Text (`.txt`)** files anywhere on the canvas. Every file is magic-byte verified and checksummed in Rust.
+- **Quick Note / Video Companion (`⌘⇧N`)** — Type or paste what you just understood from a lecture or tutorial and turn it into a structured graph with an optional focus prompt.
+- **Multi-Source Synthesis** — Check multiple PDFs, screenshots, and notes in the **Sources** inspector tab and synthesize them into a single unified knowledge graph with `sourceIds` provenance tracking.
+
+### 3. Dual-Engine AI (NVIDIA NIM + Google Gemini) with Reversible Review
+- **NVIDIA NIM + Google Gemini** — Run **NVIDIA NIM** (e.g. Nemotron 120B Text & VL) as primary and **Google Gemini** (`gemini-2.5-flash`) as automatic outage fallback—or flip primary/fallback and customize base URLs & model IDs in **Settings (`⌘,`)**.
+- **Long-Document Chunking & Multimodal Vision** — Automatically splits long PDFs along page/paragraph boundaries, analyzes slides/diagrams via vision models, deduplicates cross-chunk concepts, and repairs malformed model JSON before validation.
+- **Human-in-the-Loop Proposal Review** — AI never silently overwrites your work. Every generation opens a **Proposal Review** sheet where you can inspect nodes, edges, provenance tags, and warnings, then **Accept All**, **Accept Selected**, or **Discard** as **one atomic undoable step (`⌘Z`)**.
+- **7 Context-Aware AI Assist Actions** — Select any concept, link, or whole graph to **Expand Concept**, **Explain Concept**, **Summarize into Node**, **Explain Connection**, **Find Missing Connections**, **Improve Structure**, or **Simplify Graph**.
+
+### 4. Native macOS Craftsmanship & Liquid Glass
+- **Unified Overlay Chrome** — Inset macOS traffic lights, native `NSVisualEffectView` sidebar vibrancy, and a disciplined **Liquid Glass** chrome layer (`src/app/liquid-glass.css`) restricted strictly to toolbars, sidebars, and floating islands so canvas typography stays razor-sharp.
+- **Accessibility First** — Automatically falls back to high-contrast opaque surfaces when macOS *Reduce Transparency* or *Increase Contrast* is enabled, and respects *Reduce Motion*.
+- **Keyboard-Driven Flow** — Full native macOS menu bar (**WeivGraph · File · Edit · View · Window**) plus a Spotlight-style **Command Menu (`⌘K`)** to jump to any concept, space, view mode, or AI action.
+
+### 5. 100% Local-First Privacy & High-DPI Deliverables
+- **Zero Cloud Lock-In** — No account, no telemetry, no cloud database. Workspaces live locally in SQLite; API keys live exclusively in **macOS Keychain** (`security-framework`) and never touch SQLite, `localStorage`, or logs.
+- **Publication-Ready Export (`⌘E`)** — Export the full graph or selected concepts as **`2×` Retina PNG** or **vector SVG** with **Light**, **Dark**, or **Transparent** backgrounds via the native macOS Save panel.
+
+---
+
+## System Architecture
+
+WeivGraph enforces a strict boundary: **the `KnowledgeGraph` domain model has zero dependency on React, XYFlow, ELK, or Tauri.**
+
+```mermaid
+flowchart TB
+  subgraph macOS["macOS Native App (WeivGraph.app)"]
+    subgraph UI["React 19 + TypeScript + Liquid Glass UI"]
+      Shell["Project Sidebar · Unified Glass Toolbar · Command Menu (⌘K)"]
+      Canvas["4 Projections (XYFlow Adapter + ELK.js Layout Engine)"]
+      Inspector["Contextual Inspector · Sources Panel · AI Assist · Proposal Review"]
+    end
+
+    subgraph Domain["Pure KnowledgeGraph Domain & Stores (Zod + Zustand)"]
+      GraphDomain["KnowledgeGraph · GraphPatch · 100-Step Undo/Redo · Diff & Proposal Builder"]
+      IPCClient["Typed IPC Bridge (src/services/api.ts — Strict Zod Validation)"]
+    end
+
+    subgraph Host["Rust Native Host (Tauri 2 Async Commands)"]
+      Ingestion["Ingestion & Extraction (screencapture · lopdf · UTF-8/MD · Magic-Byte Guard)"]
+      AIRouter["AI Router (Chunker · NIM + Gemini Fallback · 1-Pass JSON Repair · Sanitizer)"]
+      Storage["Bundled SQLite (Transactional Graph Persist · Sources · Generation Runs)"]
+      Keychain["macOS Keychain (security-framework — NIM & Gemini Secrets)"]
+    end
+  end
+
+  Shell --> GraphDomain
+  Canvas <--> GraphDomain
+  Inspector --> GraphDomain
+  GraphDomain --> IPCClient
+  IPCClient <==>|"Validated JSON IPC"| Ingestion
+  IPCClient <==>|"Validated JSON IPC"| AIRouter
+  IPCClient <==>|"Transactional Patches"| Storage
+  AIRouter --> Keychain
+  Ingestion --> Storage
+```
+
+---
+
+## Installation (macOS)
+
+WeivGraph ships as a **Universal macOS Disk Image (`.dmg`)** supporting both **Apple Silicon (`arm64`)** and **Intel (`x86_64`)** Macs running **macOS 13 Ventura or newer**.
+
+1. Download **`WeivGraph_<version>_universal.dmg`** from [**GitHub Releases**](https://github.com/Eshtiaq-a/weivgraph/releases/latest).
+2. Open the `.dmg` and drag **WeivGraph.app** into **Applications**.
+3. **First Launch (Ad-Hoc Signed Build):** Because community builds are ad-hoc signed (`codesign -s -`) without paid Apple notarization, macOS Gatekeeper prompts on first open:
+   - **Option A:** Right-click (or Control-click) **WeivGraph.app** in **Applications** → click **Open** → confirm **Open** (or allow via **System Settings → Privacy & Security → Open Anyway**).
+   - **Option B (Terminal one-liner):**
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/WeivGraph.app
+     ```
+
+### Updating an Existing Installation
+
+All user data is stored **outside** the application bundle:
+- **Projects, Graphs & Imported Files:** `~/Library/Application Support/com.weivgraph.app/`
+- **NVIDIA NIM & Google Gemini API Keys:** macOS System Keychain (`weivgraph`)
+
+To update from an older version without losing any work:
+1. Inside WeivGraph, open **Settings (`⌘,`) → Privacy & Storage → Check for Updates…** (or visit [**Releases**](https://github.com/Eshtiaq-a/weivgraph/releases/latest)).
+2. Quit WeivGraph (`⌘Q`), mount the new `.dmg`, drag **WeivGraph.app** into **Applications**, and click **Replace**.
+3. If macOS quarantines the new download, run `xattr -dr com.apple.quarantine /Applications/WeivGraph.app` once and relaunch. Your projects, graphs, settings, and Keychain API keys load automatically.
+
+---
+
+## Configuring AI Providers
+
+Open **Settings (`⌘,`) → AI Providers** to add one or both API keys (stored directly in macOS Keychain):
+
+| Provider | Role (Configurable) | Default Text Model | Default Vision Model | Where to Get a Key |
+|---|---|---|---|---|
+| **NVIDIA NIM** | Primary (Default) | `nvidia/nemotron-3-super-120b-a12b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | [build.nvidia.com](https://build.nvidia.com/) |
+| **Google Gemini** | Automatic Fallback | `gemini-2.5-flash` | `gemini-2.5-flash` | [aistudio.google.com](https://aistudio.google.com/) |
+
+> **Tip:** You only need **one** key configured to use WeivGraph. If you only have a Google Gemini key (or only an NVIDIA NIM key), paste it, click **Test Connection**, and WeivGraph routes automatically—or set it as your **Primary Provider**. All model IDs and the NIM Base URL are editable in Settings.
+
+---
+
+## Keyboard Shortcuts
+
+| Action | Shortcut |
+|---|---|
+| Open Spotlight Command Menu | `⌘K` |
+| Capture Screen Region → Image Source | `⌘⇧2` |
+| Capture Application Window → Image Source | `⌘⌥2` |
+| Quick Note / Video Notes Composer | `⌘⇧N` |
+| Import PDF, Image, or Markdown Files | `⌘O` |
+| Paste Clipboard Screenshot or Text | `⌘V` |
+| New Knowledge Space | `⌘N` |
+| Switch View: Mind Map · Tree · Knowledge Graph · Concept Cards | `⌘1` · `⌘2` · `⌘3` · `⌘4` |
+| Recompute Automatic ELK Layout | `⌘L` |
+| Fit Graph to Viewport / Zoom In / Zoom Out | `⌘0` · `⌘=` · `⌘-` |
+| Undo / Redo Graph Edit | `⌘Z` · `⌘⇧Z` |
+| Delete Selected Concepts or Links (with confirmation) | `⌫` / `Delete` |
+| Export High-DPI PNG or Vector SVG | `⌘E` |
+| Toggle Left Spaces Sidebar / Right Inspector | `⌘⌥S` · `⌘⌥I` |
+| Open Preferences & AI Keychain Settings | `⌘,` |
+
+---
+
+## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| Desktop Shell | Tauri 2 (`titleBarStyle: Overlay`, macOS vibrancy + Liquid Glass chrome, native menu bar) |
-| Frontend | React 19 + TypeScript + Vite 6 |
-| Styling | Tailwind CSS 4 + semantic tokens + Liquid Glass chrome (`src/app/liquid-glass.css`) + shadcn/Radix UI |
-| Graph Domain & Views | Renderer-independent `KnowledgeGraph` (`src/domain/graph`) → XYFlow / React Flow + ELK.js |
-| State & Validation | Zustand + Zod |
-| Native Backend & Persistence | Rust + SQLite (`rusqlite` bundled, migrations in `src-tauri/migrations/0001_init.sql`) |
-| AI Providers | **NVIDIA NIM** (primary) + **Google Gemini** (automatic fallback), keys in macOS Keychain |
+| **Desktop Runtime** | [Tauri 2](https://v2.tauri.app/) (Rust host, WKWebView, macOS vibrancy & native menus) |
+| **Frontend** | React 19, TypeScript 5.8 (strict), Vite 6 |
+| **UI & Styling** | Tailwind CSS 4, semantic design tokens, Liquid Glass chrome, Radix UI / shadcn primitives |
+| **Graph Visualization** | `@xyflow/react` 13 + `elkjs` 0.12 (radial, layered, `mrtree`, and card projections) |
+| **State & Schemas** | Zustand 5 + Zod 3 at every IPC and AI boundary |
+| **Database & Extraction** | Bundled SQLite (`rusqlite`), `lopdf`, `sha2`, `ureq` TLS |
+| **Credentials** | macOS Keychain via `security-framework` |
+| **Testing & Quality** | Vitest 3, Testing Library, Cargo test, Clippy (`-D warnings`), ESLint 9, Prettier |
 
-## Key Capabilities
+---
 
-- **4 Synchronized Views:** Switch seamlessly between **Mind Map**, **Tree**, **Knowledge Graph**, and **Concept Cards** (`⌘1`–`⌘4`) over one canonical `KnowledgeGraph` without data loss.
-- **Native macOS Input Surfaces:**
-  - **Capture Screenshot:** Region (`⌘⇧2`) or Window (`⌘⌥2`) via native macOS `screencapture`, with Screen Recording permission guidance.
-  - **Clipboard Paste (`⌘V`):** Paste a clipboard image (e.g. from `⌘⌃⇧4`) to import as an image source, or paste text to open Quick Note.
-  - **Drag & Drop:** Drop PDF, PNG, JPG, WEBP, TXT, or Markdown files anywhere onto the window.
-  - **Native File Picker (`⌘O`):** Multi-file macOS open dialog via `tauri-plugin-dialog`.
-  - **Quick Note / Video Notes (`⌘⇧N`):** Write or paste notes while watching lectures or tutorials and generate a graph directly.
-  - **Multi-Source Synthesis:** Select multiple imported PDFs, screenshots, and notes in the **Sources** inspector tab and synthesize them into one unified graph.
-- **NVIDIA NIM + Google Gemini AI Pipeline:**
-  - Separate API keys stored in **macOS Keychain** (never stored in SQLite, localStorage, or logs), configurable primary provider, automatic outage fallback, and live connection testing in **Settings (`⌘,`)**.
-  - Automatic paragraph/page chunking for long PDFs and notes, multimodal vision analysis for screenshots/images, proposal merging & label deduplication, and `sourceIds` provenance.
-  - **Reversible Proposal Review:** Preview proposed concepts, connections, and removals; choose **Accept All**, **Accept Selected**, or **Discard** — applied as a single undoable `GraphPatch`.
-  - **Context-Aware AI Assist:** Expand concept, explain concept, summarize into node, explain relationship, find missing connections, improve structure, and simplify graph.
-- **Local-First SQLite Persistence & Export:**
-  - Multi-space project sidebar (create, rename, switch, delete) with debounced SQLite autosave and live save-status indicator.
-  - High-resolution **SVG** and **PNG** export (full graph or selected nodes; light, dark, or transparent background) saved via the native macOS Save panel (`⌘E`).
-  - Spotlight-style **Command Menu (`⌘K`)** for keyboard-driven navigation.
+## Building from Source
 
-## Prerequisites (macOS)
+### Prerequisites
 
-- [Node.js](https://nodejs.org/) 22+ and `pnpm` 10 (`corepack enable`)
-- [Rust](https://rustup.rs/) (`1.94`, pinned in `rust-toolchain.toml`)
-- Xcode Command Line Tools
+- **macOS 13+** with Xcode Command Line Tools (`xcode-select --install`)
+- **Node.js 22+** and **pnpm 10** (`corepack enable`)
+- **Rust 1.94** via [`rustup`](https://rustup.rs/) (automatically selected by [`rust-toolchain.toml`](rust-toolchain.toml))
 
-## Setup & Development
+### Quickstart
 
 ```bash
+# 1. Clone and install dependencies
+git clone https://github.com/Eshtiaq-a/weivgraph.git
+cd weivgraph
 pnpm install
 
-# Launch the native macOS desktop application
+# 2. Run the native macOS desktop app with hot-reload
 pnpm tauri:dev
 
-# Frontend-only Vite dev server (falls back to in-memory sample fixture without SQLite/Keychain)
-pnpm dev
-```
-
-## Quality Checks
-
-```bash
-# TypeScript + ESLint + Vitest + Vite production build
-pnpm check
-
-# Rust formatting, strict Clippy, and backend unit tests
-cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-```
-
-## Production Build & Install
-
-```bash
+# 3. Build an optimized release macOS .app / .dmg bundle
 pnpm tauri:build
 ```
 
-Bundles are written under `src-tauri/target/release/bundle/`. For unsigned/ad-hoc signed DMG installation from [GitHub Releases](https://github.com/Eshtiaq-a/weivgraph/releases):
+### Running the Test & Quality Suite
 
-1. Open the `.dmg` and drag **WeivGraph** to **Applications**.
-2. On first launch, right-click **WeivGraph** → **Open** (or allow in **System Settings → Privacy & Security → Open Anyway**).
-3. If macOS Gatekeeper still quarantines the ad-hoc bundle:
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/WeivGraph.app
-   ```
+```bash
+# Frontend: TypeScript strict check + ESLint + 29 Vitest suites (133 tests) + Vite production build
+pnpm check
+
+# Native Rust Host: rustfmt + strict Clippy (-D warnings) + 75 backend unit tests
+cd src-tauri
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+```
+
+---
+
+## Repository Structure
+
+```text
+weivgraph/
+├── docs/                       # Product spec, architecture, IPC contracts, DB schema, security
+├── src/
+│   ├── app/                    # Root providers, error boundary, design tokens & liquid-glass.css
+│   ├── components/             # Shared Radix/shadcn UI primitives, theme toggle, shell primitives
+│   ├── contracts/              # Shared Zod wire schemas (commands, AI proposals, assist, errors)
+│   ├── domain/                 # Pure KnowledgeGraph model, patches, undo/redo, diff & proposal ops
+│   ├── features/
+│   │   ├── ai/                 # Proposal Review modal & contextual AI Assist inspector
+│   │   ├── command-menu/       # ⌘K Spotlight command palette
+│   │   ├── ingestion/          # Quick Note, Sources panel, Drag/Drop/Paste layer, Permission helper
+│   │   ├── settings/           # macOS Preferences (NIM + Gemini Keychain, Appearance, Privacy)
+│   │   ├── shell/              # Translucent macOS Project Sidebar & Space creation dialog
+│   │   └── views/graph/        # 4-mode XYFlow canvas, inspector, viewport & Retina PNG/SVG export
+│   ├── lib/                    # ELK.js layout adapters & XYFlow projection mappers
+│   ├── services/               # Typed Tauri IPC client (src/services/api.ts)
+│   └── stores/                 # Zustand stores (workspace autosave, AI state, UI chrome, theme)
+├── src-tauri/
+│   ├── capabilities/           # Least-privilege Tauri v2 ACL permissions
+│   ├── migrations/             # SQLite schema migrations (0001_init.sql)
+│   └── src/
+│       ├── ai/                 # NIM & Gemini clients, router, chunker, merger, repair & assist
+│       ├── commands/           # Async Tauri command handlers (projects, graph, sources, capture, ai)
+│       ├── db/                 # SQLite connection, migrations & typed repositories
+│       ├── extract/            # File classifier, magic-byte verifier, Markdown/UTF-8 & PDF extractors
+│       ├── graph/              # Transactional patch engine, validation & undo history
+│       ├── secrets/            # macOS Keychain store & in-memory test store
+│       └── menu.rs             # Native macOS application menu bar
+├── tests/                      # Shared fixtures & end-to-end Tauri IPC integration tests
+├── CHANGELOG.md                # Release history
+└── HANDOFF.md                  # Multi-agent engineering architecture & handoff log
+```
+
+---
 
 ## Documentation
 
-- Engineering Handoff & Progress Log: [`HANDOFF.md`](HANDOFF.md)
-- System & Domain Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md)
-- IPC & AI Contracts: [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md), [`docs/AI_PIPELINE.md`](docs/AI_PIPELINE.md)
-- Database & Security: [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md), [`docs/SECURITY.md`](docs/SECURITY.md)
-- Roadmap & Release: [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md)
+| Document | Contents |
+|---|---|
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layered system boundaries and renderer-independent graph invariants |
+| [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) | Canonical `KnowledgeGraph`, `ConceptNode`, `RelationEdge`, `LayoutPosition`, and `Source` schemas |
+| [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md) | Tauri IPC command catalog and `AppError` taxonomy |
+| [`docs/AI_PIPELINE.md`](docs/AI_PIPELINE.md) | Prompt contracts, JSON repair, NIM/Gemini fallback rules, and proposal validation |
+| [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) | SQLite tables, foreign keys, and transactional revision persistence |
+| [`docs/SECURITY.md`](docs/SECURITY.md) | Local-first threat model, macOS Keychain isolation, and least-privilege capabilities |
+| [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md) | Versioning, universal macOS DMG packaging, ad-hoc signing, and optional notarization |
+| [`HANDOFF.md`](HANDOFF.md) | Complete engineering audit, command inventory, and verification log |
+
+---
+
+## Contributing
+
+Contributions are welcome! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) and ensure `pnpm check` and `cargo test --locked` pass before opening a pull request.

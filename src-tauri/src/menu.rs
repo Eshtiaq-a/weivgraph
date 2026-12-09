@@ -48,6 +48,7 @@ fn item<R: Runtime>(
 #[cfg(desktop)]
 pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let settings = item(app, "settings", "Settings…", "CmdOrCtrl+,")?;
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut app_menu_builder = SubmenuBuilder::new(app, "WeivGraph")
         .item(&PredefinedMenuItem::about(
             app,
