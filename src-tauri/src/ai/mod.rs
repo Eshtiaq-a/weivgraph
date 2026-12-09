@@ -7,6 +7,7 @@ mod gemini;
 mod http;
 mod image;
 pub(crate) mod local;
+pub(crate) mod local_nlp;
 pub(crate) mod merge;
 mod nim;
 mod parse;
