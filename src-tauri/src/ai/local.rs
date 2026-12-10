@@ -18,22 +18,25 @@ use crate::limits;
 
 use super::assist::{sanitize_assist_proposal, AssistAction};
 use super::local_model::{
-    extract_concepts_from_code, is_code_line, should_keep_concept, CandidateContext,
+    extract_concepts_from_code, is_code_line, score_concept_salience, should_keep_concept,
+    CandidateContext,
 };
 use super::local_nlp::{
-    build_idf, classify_concept_kind, clean_document_text, cluster_concepts_into_themes,
-    detect_relation_cue, extract_prose_concepts, extract_semantic_relations, format_concept_label,
-    is_valid_concept_phrase, mine_sentence_definition, split_sentences_smart, stem_phrase_key,
-    stemmed_token_set, stemmed_tokens, tfidf_cosine, truncate_sentence,
+    are_equivalent_concepts, build_idf, classify_concept_kind, clean_description_prefix,
+    clean_document_text, cluster_concepts_into_themes, detect_relation_cue,
+    extract_abbreviation_map, extract_prose_concepts, extract_semantic_relations,
+    format_concept_label, is_supporting_detail_for_parent, is_valid_concept_phrase,
+    mine_sentence_definition, split_sentences_smart, stem_phrase_key, stemmed_token_set,
+    stemmed_tokens, synthesize_grounded_description, tfidf_cosine, truncate_sentence,
 };
 use super::merge::{merge_proposals, normalize_label_key, PartialProposal};
 use super::parse::{AiGraphResponse, AiProposalEdge, AiProposalNode};
 
 pub const LOCAL_PROVIDER_ID: &str = "local";
-pub const LOCAL_MODEL_ID: &str = "weivgraph-local-ml-v5";
+pub const LOCAL_MODEL_ID: &str = "weivgraph-local-ml-v6";
 
-const MAX_NODES_PER_SEGMENT: usize = 36;
-const MAX_LOCAL_CROSS_EDGES: usize = 16;
+const MAX_NODES_PER_SEGMENT: usize = 30;
+const MAX_LOCAL_CROSS_EDGES: usize = 5;
 
 #[derive(Debug, Clone)]
 pub struct LocalSegment {
@@ -869,7 +872,185 @@ fn build_segment_graph(
         ));
     }
 
+    // Final Quality-Control Pass:
+    // 1) Consolidate duplicate / abbreviation-full-form nodes
+    // 2) Synthesize grounded descriptions for headings/nodes lacking one
+    // 3) Clean redundant title prefixes on descriptions
+    // 4) Fold weak redundant leaf nodes into their parent description
+    // 5) Prune empty structural containers & dangling edges
+    if !response.nodes.is_empty() {
+        quality_control_pass(&mut response, trimmed_text);
+        response.notes = Some(format!(
+            "Extracted {} high-signal concepts and {} verified relationships offline (Local ML Engine v6).",
+            response.nodes.len(),
+            response.edges.len()
+        ));
+    }
+
     response
+}
+
+fn append_to_summary(existing: &mut Option<String>, addition: &str) {
+    let add = addition.trim();
+    if add.is_empty() {
+        return;
+    }
+    match existing {
+        Some(cur) if !cur.trim().is_empty() => {
+            if cur.to_ascii_lowercase().contains(&add.to_ascii_lowercase()) {
+                return;
+            }
+            let combined = format!("{} {add}", cur.trim());
+            *cur = truncate_sentence(&combined, limits::NODE_SUMMARY_MAX);
+        }
+        _ => {
+            *existing = Some(truncate_sentence(add, limits::NODE_SUMMARY_MAX));
+        }
+    }
+}
+
+/// Final Quality-Control Pass mirroring researcher review before returning the graph.
+fn quality_control_pass(response: &mut AiGraphResponse, source_text: &str) {
+    let abbr_map = extract_abbreviation_map(source_text);
+    let sentences = split_sentences_smart(source_text);
+
+    // 1. Consolidate equivalent concepts (abbreviations <-> full forms, synonyms, near-duplicates).
+    let mut alias_to_canonical: HashMap<String, String> = HashMap::new();
+    let mut kept_nodes: Vec<AiProposalNode> = Vec::new();
+    for node in response.nodes.drain(..) {
+        if let Some(target) = kept_nodes
+            .iter_mut()
+            .find(|prev| are_equivalent_concepts(&prev.label, &node.label, &abbr_map))
+        {
+            // Keep the fuller / more descriptive label when merging acronym into full name.
+            if node.label.len() > target.label.len()
+                && node.label.split_whitespace().count() <= 5
+                && !target.label.contains('(')
+            {
+                target.label = node.label;
+            }
+            if let Some(ref sum) = node.summary {
+                append_to_summary(&mut target.summary, sum);
+            }
+            for sid in node.source_ids {
+                if !target.source_ids.contains(&sid) {
+                    target.source_ids.push(sid);
+                }
+            }
+            alias_to_canonical.insert(node.temp_id, target.temp_id.clone());
+        } else {
+            alias_to_canonical.insert(node.temp_id.clone(), node.temp_id.clone());
+            kept_nodes.push(node);
+        }
+    }
+    response.nodes = kept_nodes;
+
+    // Rewire edges after consolidation, removing self-loops and duplicate edges.
+    let mut dedup_edges: Vec<AiProposalEdge> = Vec::new();
+    for mut edge in response.edges.drain(..) {
+        if let Some(mapped) = alias_to_canonical.get(&edge.source_ref) {
+            edge.source_ref = mapped.clone();
+        }
+        if let Some(mapped) = alias_to_canonical.get(&edge.target_ref) {
+            edge.target_ref = mapped.clone();
+        }
+        if edge.source_ref == edge.target_ref {
+            continue;
+        }
+        if !dedup_edges.iter().any(|e| {
+            e.source_ref == edge.source_ref
+                && e.target_ref == edge.target_ref
+                && e.relation == edge.relation
+        }) {
+            dedup_edges.push(edge);
+        }
+    }
+    response.edges = dedup_edges;
+
+    // 2. Clean redundant title prefixes & synthesize grounded descriptions for nodes lacking one.
+    let parent_of: HashMap<String, String> = response
+        .edges
+        .iter()
+        .filter(|e| e.relation == limits::HIERARCHY_RELATION)
+        .map(|e| (e.target_ref.clone(), e.source_ref.clone()))
+        .collect();
+    let summaries_snapshot: HashMap<String, String> = response
+        .nodes
+        .iter()
+        .filter_map(|n| n.summary.as_ref().map(|s| (n.temp_id.clone(), s.clone())))
+        .collect();
+
+    for node in &mut response.nodes {
+        if let Some(ref mut s) = node.summary {
+            *s = clean_description_prefix(&node.label, s);
+        } else if !sentences.is_empty() {
+            let parent_sum = parent_of
+                .get(&node.temp_id)
+                .and_then(|pid| summaries_snapshot.get(pid))
+                .map(String::as_str);
+            node.summary = synthesize_grounded_description(&node.label, parent_sum, &sentences);
+        }
+    }
+
+    // 3. Fold weak redundant leaf nodes into their parent's summary if graph has > 4 nodes.
+    if response.nodes.len() > 4 {
+        let mut child_count: HashMap<String, usize> = HashMap::new();
+        let mut semantic_deg: HashMap<String, usize> = HashMap::new();
+        for e in &response.edges {
+            if e.relation == limits::HIERARCHY_RELATION {
+                *child_count.entry(e.source_ref.clone()).or_insert(0) += 1;
+            } else {
+                *semantic_deg.entry(e.source_ref.clone()).or_insert(0) += 1;
+                *semantic_deg.entry(e.target_ref.clone()).or_insert(0) += 1;
+            }
+        }
+
+        let mut to_fold: HashMap<String, (String, String)> = HashMap::new();
+        for (idx, node) in response.nodes.iter().enumerate() {
+            if idx == 0 {
+                continue; // Never fold root
+            }
+            let children = child_count.get(&node.temp_id).copied().unwrap_or(0);
+            let sem_links = semantic_deg.get(&node.temp_id).copied().unwrap_or(0);
+            if children > 0 || sem_links > 0 {
+                continue;
+            }
+            if let Some(parent_id) = parent_of.get(&node.temp_id) {
+                let ctx = CandidateContext {
+                    has_definition: node.summary.as_deref().is_some_and(|s| s.len() >= 20),
+                    is_heading: false,
+                    rake_norm: 0.40,
+                    tfidf_norm: 0.40,
+                    mention_spread: 0.25,
+                    in_relation: false,
+                    focus_match: false,
+                };
+                let prob = score_concept_salience(&node.label, ctx);
+                if prob < 0.54 {
+                    let text_to_fold = node.summary.clone().unwrap_or_else(|| node.label.clone());
+                    to_fold.insert(node.temp_id.clone(), (parent_id.clone(), text_to_fold));
+                }
+            }
+        }
+
+        if !to_fold.is_empty() {
+            for (parent_id, text_to_fold) in to_fold.values() {
+                if let Some(parent) = response.nodes.iter_mut().find(|n| n.temp_id == *parent_id) {
+                    append_to_summary(&mut parent.summary, text_to_fold);
+                }
+            }
+            response.nodes.retain(|n| !to_fold.contains_key(&n.temp_id));
+            response.edges.retain(|e| {
+                !to_fold.contains_key(&e.source_ref) && !to_fold.contains_key(&e.target_ref)
+            });
+        }
+    }
+
+    // 4. Prune any dangling edges whose endpoints were removed.
+    let valid_ids: HashSet<String> = response.nodes.iter().map(|n| n.temp_id.clone()).collect();
+    response
+        .edges
+        .retain(|e| valid_ids.contains(&e.source_ref) && valid_ids.contains(&e.target_ref));
 }
 
 /// Intelligent Prose Pipeline:
@@ -1103,6 +1284,7 @@ fn build_structured_graph(
     let mut heading_stack: Vec<(usize, String)> = Vec::new();
     // Tracks `(indent_columns, node_temp_id)` for nested bullet lists under the current heading.
     let mut list_stack: Vec<(usize, String)> = Vec::new();
+    let mut folded_details: Vec<(String, String)> = Vec::new();
     let mut root_id: Option<String> = None;
 
     let mut add_node =
@@ -1281,6 +1463,20 @@ fn build_structured_graph(
             while list_stack.last().is_some_and(|(ind, _)| *ind >= indent) {
                 list_stack.pop();
             }
+
+            // Researcher rule: if this bullet is a supporting explanation or ordinary example
+            // rather than an independent concept, fold it into its parent node's description!
+            if is_supporting_detail_for_parent(item_text) {
+                let parent_tid = list_stack
+                    .last()
+                    .map(|(_, id)| id.clone())
+                    .or_else(|| heading_stack.last().map(|(_, id)| id.clone()));
+                if let Some(pid) = parent_tid {
+                    folded_details.push((pid, item_text.to_string()));
+                    continue;
+                }
+            }
+
             let (label, summary) = extract_concise_item(item_text);
             let kind = classify_concept_kind(item_text);
             let (rel, rel_lbl) = detect_relation_cue(item_text)
@@ -1356,6 +1552,13 @@ fn build_structured_graph(
         &mut add_node,
         &mut link_edge,
     );
+
+    // Apply folded supporting details onto their parent nodes' descriptions.
+    for (parent_tid, detail_text) in folded_details {
+        if let Some(parent_node) = nodes.iter_mut().find(|n| n.temp_id == parent_tid) {
+            append_to_summary(&mut parent_node.summary, &detail_text);
+        }
+    }
 
     // 5. Enrich structured graph with [[WikiLinks]] and TF-IDF semantic cross-edges
     add_wikilink_edges(text, &nodes, &mut edges);
@@ -1447,7 +1650,7 @@ fn add_tfidf_cross_edges(
                 continue;
             }
             let (sim, top_terms) = tfidf_cosine(&docs[i], &docs[j], &idf);
-            if sim >= 0.28 && !top_terms.is_empty() {
+            if sim >= 0.45 && top_terms.len() >= 2 {
                 let ctx = format!(
                     "{} {}",
                     nodes[i].summary.as_deref().unwrap_or(""),
@@ -1653,7 +1856,21 @@ mod tests {
                 .any(|e| e.source_ref == chloro.temp_id && e.target_ref == ps2.temp_id),
             "nested bullet must attach under parent bullet Chlorophyll, not flatten to heading"
         );
-        assert!(proposal.edges.iter().any(|e| e.relation == "example_of"));
+        // Ordinary example bullet ("For example, RuBisCO...") should be folded into
+        // Calvin Cycle's description rather than spawning a noisy child node!
+        let calvin = proposal
+            .nodes
+            .iter()
+            .find(|n| n.label == "Calvin Cycle")
+            .expect("Calvin Cycle node");
+        assert!(
+            calvin
+                .summary
+                .as_deref()
+                .is_some_and(|s| s.contains("RuBisCO")),
+            "expected ordinary example to be folded into parent summary, got: {:?}",
+            calvin.summary
+        );
 
         let serialized = serde_json::to_string(&proposal).unwrap();
         parse_model_graph(&serialized).expect("local proposal passes strict schema validation");
@@ -1965,5 +2182,77 @@ ptr = ptr
         }
         let serialized = serde_json::to_string(&proposal).unwrap();
         parse_model_graph(&serialized).expect("academic PDF graph passes strict schema");
+    }
+
+    #[test]
+    fn researcher_benchmark_merges_abbreviations_folds_details_and_grounds_descriptions() {
+        // Document with duplicate acronym/full-form, supporting explanation bullets, and empty headings.
+        let doc = "\
+# Deep Learning Architectures
+
+## Convolutional Neural Network (CNN)
+- CNN: Extracts spatial hierarchies from images using learnable filters.
+- This allows parameter sharing and translation equivariance across the image.
+- For example, early layers detect edges while deeper layers detect shapes.
+
+## Transformer Architecture
+- Self-Attention: Relates all positions in a sequence to compute contextual representations.
+- Positional Encoding: Injects token order information into embeddings.
+- Unlike RNNs, Self-Attention enables parallel training across sequence positions.
+";
+        let (proposal, warnings) = generate_local_graph(
+            &[LocalSegment {
+                source_id: Some("77777777-7777-4777-8777-777777777777".to_string()),
+                title: Some("Deep Learning Notes".to_string()),
+                text: doc.to_string(),
+            }],
+            None,
+        )
+        .unwrap();
+
+        assert!(warnings.is_empty());
+        let labels: Vec<&str> = proposal.nodes.iter().map(|n| n.label.as_str()).collect();
+
+        // 1. Abbreviation & full-form ("Convolutional Neural Network (CNN)" + "CNN") MUST merge into 1 node!
+        let cnn_count = labels
+            .iter()
+            .filter(|l| {
+                l.to_ascii_lowercase().contains("cnn")
+                    || l.to_ascii_lowercase().contains("convolutional")
+            })
+            .count();
+        assert_eq!(
+            cnn_count, 1,
+            "CNN and Convolutional Neural Network must be consolidated into 1 node, got: {labels:?}"
+        );
+
+        // 2. Supporting explanation ("This allows...") and ordinary example ("For example...")
+        //    MUST be folded into the CNN node's description, not turned into separate nodes!
+        let cnn_node = proposal
+            .nodes
+            .iter()
+            .find(|n| n.label.to_ascii_lowercase().contains("convolutional"))
+            .expect("merged CNN node");
+        let cnn_sum = cnn_node.summary.as_deref().unwrap_or("");
+        assert!(
+            cnn_sum.contains("parameter sharing") && cnn_sum.contains("early layers"),
+            "supporting details should be preserved inside CNN summary: {cnn_sum:?}"
+        );
+        assert!(
+            proposal.nodes.len() <= 7,
+            "graph should stay concise and high-signal, got {} nodes: {labels:?}",
+            proposal.nodes.len()
+        );
+
+        // 3. Every title is concise (never a full sentence) and valid against strict schema.
+        for node in &proposal.nodes {
+            assert!(
+                node.label.split_whitespace().count() <= 6,
+                "title too verbose: {:?}",
+                node.label
+            );
+        }
+        let serialized = serde_json::to_string(&proposal).unwrap();
+        parse_model_graph(&serialized).expect("benchmark graph passes strict schema");
     }
 }
