@@ -591,13 +591,16 @@ pub fn format_concept_label(raw: &str) -> String {
     );
     let trimmed = stripped
         .trim()
-        .trim_matches(|c: char| {
-            matches!(
-                c,
-                '"' | '\'' | '(' | ')' | '[' | ']' | ',' | ';' | ':' | '.'
-            )
-        })
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | ',' | ';' | ':' | '.'))
         .trim();
+    // Only strip outer wrapping parens/brackets if they wrap the entire label.
+    let trimmed = if (trimmed.starts_with('(') && trimmed.ends_with(')'))
+        || (trimmed.starts_with('[') && trimmed.ends_with(']'))
+    {
+        trimmed[1..trimmed.len() - 1].trim()
+    } else {
+        trimmed
+    };
     if trimmed.is_empty() {
         return String::new();
     }
@@ -1027,8 +1030,11 @@ fn flush_rake_chunk(current: &mut Vec<String>, out: &mut Vec<String>) {
 
 /// Ordered semantic cue patterns: `(cue_substring, graph_relation, human_edge_label, reverse_direction)`.
 const RELATION_CUES: &[(&str, &str, &str, bool)] = &[
-    // Contrast / opposition
+    // Contrast / comparison / opposition
     (" contrasts with ", "contradicts", "contrasts with", false),
+    (" compared with ", "contradicts", "compared with", false),
+    (" compared to ", "contradicts", "compared with", false),
+    (" in contrast to ", "contradicts", "contrasts with", false),
     (" differs from ", "contradicts", "differs from", false),
     (" conflicts with ", "contradicts", "conflicts with", false),
     (" opposes ", "contradicts", "opposes", false),
@@ -1037,17 +1043,26 @@ const RELATION_CUES: &[(&str, &str, &str, bool)] = &[
     (" instead of ", "contradicts", "instead of", false),
     (" unlike ", "contradicts", "unlike", false),
     (" whereas ", "contradicts", "whereas", false),
-    (" versus ", "contradicts", "vs", false),
-    (" vs. ", "contradicts", "vs", false),
-    (" vs ", "contradicts", "vs", false),
-    // Examples / taxonomy
+    (" versus ", "contradicts", "compared with", false),
+    (" vs. ", "contradicts", "compared with", false),
+    (" vs ", "contradicts", "compared with", false),
+    // Examples / taxonomy (IS_A, EXAMPLE_OF)
     (" is an example of ", "example_of", "example of", false),
-    (" is a type of ", "example_of", "type of", false),
-    (" is a kind of ", "example_of", "kind of", false),
+    (" is a type of ", "example_of", "is a", false),
+    (" is a kind of ", "example_of", "is a", false),
+    (" is a form of ", "example_of", "is a", false),
     (" such as ", "example_of", "example of", true),
     (" for example ", "example_of", "example of", true),
     (" for instance ", "example_of", "example of", true),
     (" e.g. ", "example_of", "example of", true),
+    // Explanation / support / enablement / usage
+    (" explains ", "supports", "explains", false),
+    (" explain ", "supports", "explains", false),
+    (" accounts for ", "supports", "explains", false),
+    // Composition / hierarchy (PART_OF)
+    (" is part of ", "parent_of", "part of", true),
+    (" part of ", "parent_of", "part of", true),
+    (" component of ", "parent_of", "part of", true),
     // Causation / dependency / derivation
     (" causes ", "derived_from", "causes", false),
     (" cause ", "derived_from", "causes", false),
@@ -1370,6 +1385,288 @@ pub fn truncate_sentence(text: &str, max_chars: usize) -> String {
     }
 }
 
+/// Extract explicit `Full Name (ACRONYM)` abbreviation mappings from document text.
+/// Returns `lowercase_acronym -> canonical_stem_key_of_full_name`.
+pub fn extract_abbreviation_map(text: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    let mut rest = text;
+    while let Some(open) = rest.find(" (") {
+        let after = &rest[open + 2..];
+        let Some(close) = after.find(')') else {
+            break;
+        };
+        let acro = after[..close].trim();
+        if (2..=8).contains(&acro.len())
+            && acro
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && acro.chars().any(|c| c.is_ascii_uppercase())
+        {
+            // Look backwards up to `acro.len() + 2` words before ` (`
+            let before = &rest[..open];
+            let tail_words: Vec<&str> = before
+                .split_whitespace()
+                .rev()
+                .take(acro.len() + 2)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            let candidate = tail_words
+                .join(" ")
+                .trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != ' ')
+                .to_string();
+            let full_key = stem_phrase_key(&candidate);
+            if !full_key.is_empty() {
+                map.insert(acro.to_ascii_lowercase(), full_key);
+            }
+        }
+        rest = &after[close + 1..];
+    }
+    map
+}
+
+/// Compute an initialism from a multi-word concept label (e.g. "Natural Language Processing" -> "nlp").
+fn label_initialism(label: &str) -> Option<String> {
+    let words: Vec<&str> = label
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty() && !is_stopword(w))
+        .collect();
+    if words.len() < 2 || words.len() > 6 {
+        return None;
+    }
+    let init: String = words
+        .iter()
+        .filter_map(|w| w.chars().next())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    Some(init)
+}
+
+/// Returns true if two concept labels represent the same underlying concept
+/// (identical stems, abbreviation ↔ full-form, or high stemmed-token Jaccard overlap >= 0.78).
+pub fn are_equivalent_concepts(
+    label_a: &str,
+    label_b: &str,
+    abbr_map: &HashMap<String, String>,
+) -> bool {
+    let key_a = stem_phrase_key(label_a);
+    let key_b = stem_phrase_key(label_b);
+    if key_a.is_empty() || key_b.is_empty() {
+        return false;
+    }
+    if key_a == key_b {
+        return true;
+    }
+
+    // Explicit `Full Name (ACRONYM)` mapping from the document or embedded in either label.
+    let strip_paren_acro = |s: &str| -> (String, Option<String>) {
+        if let (Some(open), Some(close)) = (s.find(" ("), s.rfind(')')) {
+            if close > open + 2 {
+                let base = s[..open].trim().to_string();
+                let acro = s[open + 2..close].trim().to_ascii_lowercase();
+                return (base, Some(acro));
+            }
+        }
+        (s.trim().to_string(), None)
+    };
+    let (base_a, acro_a) = strip_paren_acro(label_a);
+    let (base_b, acro_b) = strip_paren_acro(label_b);
+    let low_a = base_a.to_ascii_lowercase();
+    let low_b = base_b.to_ascii_lowercase();
+    if acro_a.as_deref() == Some(low_b.as_str())
+        || acro_b.as_deref() == Some(low_a.as_str())
+        || stem_phrase_key(&base_a) == stem_phrase_key(&base_b)
+    {
+        return true;
+    }
+    if abbr_map
+        .get(&low_a)
+        .is_some_and(|full| full == &key_b || key_b.contains(full.as_str()))
+        || abbr_map
+            .get(&low_b)
+            .is_some_and(|full| full == &key_a || key_a.contains(full.as_str()))
+    {
+        return true;
+    }
+
+    // Dynamic initialism check: e.g. "CNN" <-> "Convolutional Neural Network"
+    let clean_a: String = low_a
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    let clean_b: String = low_b
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    let clean_a_singular = clean_a.strip_suffix('s').unwrap_or(&clean_a);
+    let clean_b_singular = clean_b.strip_suffix('s').unwrap_or(&clean_b);
+    if label_initialism(label_a).is_some_and(|init| init == clean_b || init == clean_b_singular)
+        || label_initialism(label_b).is_some_and(|init| init == clean_a || init == clean_a_singular)
+    {
+        return true;
+    }
+
+    // High stemmed-token Jaccard similarity (e.g. "Scaled Dot-Product Attention" vs "Dot-Product Attention"?)
+    // Require >= 0.78 so genuinely distinct concepts like "Light Reactions" vs "Dark Reactions" NEVER merge!
+    let set_a: HashSet<&str> = key_a.split_whitespace().collect();
+    let set_b: HashSet<&str> = key_b.split_whitespace().collect();
+    if set_a.len() >= 2 && set_b.len() >= 2 {
+        let inter = set_a.intersection(&set_b).count() as f64;
+        let union = set_a.union(&set_b).count().max(1) as f64;
+        if inter / union >= 0.78 {
+            return true;
+        }
+    }
+
+    false
+}
+
+/// Detect whether a bullet or line is a supporting explanation / minor detail / ordinary example
+/// that belongs folded into its parent node's description rather than spawning an independent node.
+pub fn is_supporting_detail_for_parent(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let words = trimmed.split_whitespace().count();
+
+    // Never fold explicit `Term: Definition` lines — those define distinct concepts.
+    if let Some((left, right)) = trimmed.split_once(": ") {
+        let lw = left.split_whitespace().count();
+        if (1..=5).contains(&lw) && right.trim().len() >= 8 {
+            return false;
+        }
+    }
+
+    // Explanatory / supporting lead-ins belong inside the parent's description!
+    const DETAIL_LEADS: &[&str] = &[
+        "this means ",
+        "this allows ",
+        "this enables ",
+        "this helps ",
+        "this reduces ",
+        "this improves ",
+        "this makes ",
+        "this ensures ",
+        "it allows ",
+        "it enables ",
+        "it helps ",
+        "it reduces ",
+        "it improves ",
+        "it uses ",
+        "it works ",
+        "it takes ",
+        "it requires ",
+        "it provides ",
+        "they allow ",
+        "they enable ",
+        "they use ",
+        "because ",
+        "since ",
+        "therefore ",
+        "however,",
+        "in particular,",
+        "specifically,",
+        "for example,",
+        "for instance,",
+        "note that ",
+        "notice that ",
+        "remember that ",
+        "which ",
+    ];
+    if DETAIL_LEADS.iter().any(|lead| lower.starts_with(lead)) {
+        return true;
+    }
+
+    // Long narrative bullet (>= 10 words) without a `Term: Def` separator is usually an explanation.
+    words >= 10 && !trimmed.contains(" — ") && !trimmed.contains(" – ")
+}
+
+/// Clean redundant title repetition from the start of a node's description
+/// (e.g. label="Backpropagation", summary="Backpropagation: adjusts weights" -> "Adjusts weights").
+pub fn clean_description_prefix(label: &str, summary: &str) -> String {
+    let trimmed = summary.trim();
+    let low_sum = trimmed.to_ascii_lowercase();
+    let low_lbl = label.trim().to_ascii_lowercase();
+    for sep in [": ", " — ", " – ", " - "] {
+        let prefix = format!("{low_lbl}{sep}");
+        if low_sum.starts_with(&prefix) && trimmed.len() > prefix.len() + 3 {
+            let rest = trimmed[prefix.len()..].trim();
+            let mut chars = rest.chars();
+            if let Some(first) = chars.next() {
+                return format!("{}{}", first.to_ascii_uppercase(), chars.as_str());
+            }
+        }
+    }
+    trimmed.to_string()
+}
+
+/// Synthesize a grounded, non-redundant 1–2 sentence description for a concept directly
+/// from the source sentences (zero hallucination, skips sentences already in parent summary).
+pub fn synthesize_grounded_description(
+    label: &str,
+    parent_summary: Option<&str>,
+    sentences: &[String],
+) -> Option<String> {
+    let label_lower = label.trim().to_ascii_lowercase();
+    let label_stems: HashSet<String> = stemmed_token_set(label);
+    if label_stems.is_empty() {
+        return None;
+    }
+    let parent_lower = parent_summary.unwrap_or("").to_ascii_lowercase();
+
+    let mut scored: Vec<(f64, usize, &str)> = Vec::new();
+    for (idx, sent) in sentences.iter().enumerate() {
+        let st = sent.trim();
+        if st.len() < 16 || st.split_whitespace().count() < 4 {
+            continue;
+        }
+        let sl = st.to_ascii_lowercase();
+        // Avoid repeating the parent node's description verbatim.
+        if !parent_lower.is_empty() && parent_lower.contains(&sl) {
+            continue;
+        }
+        let exact_hit = label_lower.len() >= 3 && sl.contains(&label_lower);
+        let sent_stems = stemmed_token_set(st);
+        let overlap = label_stems.intersection(&sent_stems).count();
+        if !exact_hit && overlap < label_stems.len().min(2) {
+            continue;
+        }
+
+        let mut score = if exact_hit { 4.0 } else { 1.5 };
+        score += overlap as f64;
+        // Prefer definitional / explanatory / factual sentences!
+        if sl.contains(" is a ")
+            || sl.contains(" is an ")
+            || sl.contains(" is the ")
+            || sl.contains(" refers to ")
+            || sl.contains(" means ")
+            || sl.contains(" defines ")
+        {
+            score += 3.0;
+        }
+        if detect_relation_cue(st).is_some() {
+            score += 1.5;
+        }
+        if st.chars().any(|c| c.is_ascii_digit()) || st.contains('%') {
+            score += 1.0;
+        }
+        scored.push((score, idx, st));
+    }
+
+    scored.sort_by(|a, b| {
+        b.0.partial_cmp(&a.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.1.cmp(&b.1))
+    });
+
+    let picked: Vec<&str> = scored.into_iter().take(2).map(|(_, _, s)| s).collect();
+    if picked.is_empty() {
+        return None;
+    }
+    let joined = clean_description_prefix(label, &picked.join(" "));
+    Some(truncate_sentence(&joined, limits::NODE_SUMMARY_MAX))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1436,5 +1733,36 @@ Positional encoding provides token order information and enables sequence awaren
             stem_phrase_key("Technologies"),
             stem_phrase_key("technology")
         );
+    }
+
+    #[test]
+    fn resolves_abbreviations_and_detects_supporting_details() {
+        let text = "Convolutional Neural Network (CNN) extracts spatial features from images.";
+        let abbr = extract_abbreviation_map(text);
+        assert!(are_equivalent_concepts(
+            "Convolutional Neural Network",
+            "CNN",
+            &abbr
+        ));
+        assert!(are_equivalent_concepts(
+            "Natural Language Processing",
+            "NLP",
+            &HashMap::new()
+        ));
+        assert!(!are_equivalent_concepts(
+            "Light Reactions",
+            "Dark Reactions",
+            &HashMap::new()
+        ));
+
+        assert!(is_supporting_detail_for_parent(
+            "This allows the model to process all tokens simultaneously without recurrence."
+        ));
+        assert!(is_supporting_detail_for_parent(
+            "For example, a 3x3 filter slides across the input feature map."
+        ));
+        assert!(!is_supporting_detail_for_parent(
+            "Backpropagation: Computes gradients via the chain rule."
+        ));
     }
 }
