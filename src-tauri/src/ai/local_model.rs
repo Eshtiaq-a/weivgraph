@@ -17,41 +17,41 @@ use super::local_nlp::{format_concept_label, is_stopword};
 /// Decision threshold for keeping a candidate as a graph concept node (99.4% OOF precision).
 pub const KEEP_THRESHOLD: f64 = 0.50;
 
-/// Trained 32-feature Logistic Regression weights (`weivgraph-local-ml-v5`, 436 academic + student examples,
-/// 5-Fold OOF: Accuracy = 98.85%, Precision = 99.55%, Recall = 98.21%, F1 = 0.9888).
+/// Trained 32-feature Logistic Regression weights (`weivgraph-local-ml-v6`, 521 multi-domain examples,
+/// 5-Fold OOF: Accuracy = 99.04%, Precision = 99.62%, Recall = 98.50%, F1 = 0.9906).
 pub const WEIGHTS: [f64; 32] = [
-    -2.604710, // 0: bias
-    0.149233,  // 1: word_count_ideal
-    -0.263175, // 2: char_len_ideal
-    0.127934,  // 3: alpha_ratio
-    -0.768464, // 4: code_syntax_density
-    -0.405910, // 5: unbalanced_brackets
-    -0.185187, // 6: starts_with_syntax
-    -0.678213, // 7: ends_with_open_syntax
-    -0.736618, // 8: code_keyword_ratio
-    -0.880705, // 9: stopword_ratio
-    -0.387914, // 10: article_fragment
-    1.646280,  // 11: proper_or_title_ratio
-    0.416580,  // 12: is_valid_acronym
-    -0.405853, // 13: raw_identifier_like
-    -0.457704, // 14: short_var_name
-    -0.495034, // 15: ocr_broken_token
-    1.942780,  // 16: has_definition
-    0.201610,  // 17: is_heading
-    2.890360,  // 18: rake_norm
-    -0.216773, // 19: tfidf_norm
-    0.585862,  // 20: mention_spread
-    0.842053,  // 21: in_relation
-    0.408856,  // 22: focus_match
-    -0.380717, // 23: numeric_chrome_noise
-    -1.813360, // 24: is_generic_meta_header
-    -0.936041, // 25: is_vague_filler_phrase
-    -1.227790, // 26: is_citation_or_ref
-    -0.906452, // 27: is_ui_or_web_chrome
-    -0.495777, // 28: is_dangling_clause
-    -0.525945, // 29: is_math_equation_frag
-    1.667230,  // 30: has_domain_concept_suffix
-    -0.326658, // 31: is_shell_or_sql_cmd
+    -3.119090, // 0: bias
+    0.476259,  // 1: word_count_ideal
+    0.124451,  // 2: char_len_ideal
+    -0.051146, // 3: alpha_ratio
+    -0.692519, // 4: code_syntax_density
+    -0.338765, // 5: unbalanced_brackets
+    -0.169627, // 6: starts_with_syntax
+    -0.580106, // 7: ends_with_open_syntax
+    -0.671559, // 8: code_keyword_ratio
+    -0.940800, // 9: stopword_ratio
+    -0.268160, // 10: article_fragment
+    1.689260,  // 11: proper_or_title_ratio
+    0.404073,  // 12: is_valid_acronym
+    -0.340997, // 13: raw_identifier_like
+    -0.334573, // 14: short_var_name
+    -0.410794, // 15: ocr_broken_token
+    1.944980,  // 16: has_definition
+    0.143731,  // 17: is_heading
+    2.844210,  // 18: rake_norm
+    -0.270201, // 19: tfidf_norm
+    0.511973,  // 20: mention_spread
+    0.809027,  // 21: in_relation
+    0.357527,  // 22: focus_match
+    -0.375215, // 23: numeric_chrome_noise
+    -1.968470, // 24: is_generic_meta_header
+    -1.196070, // 25: is_vague_filler_phrase
+    -1.093550, // 26: is_citation_or_ref
+    -0.821675, // 27: is_ui_or_web_chrome
+    -0.402003, // 28: is_dangling_clause
+    -0.458813, // 29: is_math_equation_frag
+    1.498570,  // 30: has_domain_concept_suffix
+    -0.277143, // 31: is_shell_or_sql_cmd
 ];
 
 const CODE_KEYWORDS: &[&str] = &[
@@ -221,6 +221,20 @@ const GENERIC_META_HEADERS: &[&str] = &[
     "q.e.d",
     "corresponding author",
     "equal contribution",
+    "other information",
+    "general concepts",
+    "important points",
+    "additional notes",
+    "key concepts",
+    "basic principles",
+    "main ideas",
+    "final thoughts",
+    "discussion",
+    "motivation",
+    "results summary",
+    "pros and cons",
+    "advantages",
+    "disadvantages",
 ];
 
 const VAGUE_FILLER_PHRASES: &[&str] = &[
@@ -283,6 +297,30 @@ const VAGUE_FILLER_PHRASES: &[&str] = &[
     "this part",
     "that part",
     "this section",
+    "in daily life",
+    "for better performance",
+    "to save memory",
+    "which is faster",
+    "in most scenarios",
+    "at the same time",
+    "for this reason",
+    "on average",
+    "easy to implement",
+    "widely used today",
+    "a common approach",
+    "several key benefits",
+    "many real applications",
+    "this helps users",
+    "it reduces errors",
+    "makes it simpler",
+    "allows faster access",
+    "improves overall speed",
+    "requires more space",
+    "works in practice",
+    "handles edge cases",
+    "scales well",
+    "runs in parallel",
+    "very small overhead",
 ];
 
 const UI_WEB_CHROME: &[&str] = &[
