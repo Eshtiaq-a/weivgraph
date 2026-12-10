@@ -135,7 +135,7 @@ mod tests {
             store.api_key(CredentialSlot::Nim).unwrap_err(),
         ] {
             assert_eq!(err.code, crate::error::AppErrorCode::Unsupported);
-            assert!(err.message.contains("macOS Keychain"));
+            assert!(err.message.contains("OS credential store"));
             assert!(!err.to_invoke_string().contains(FAKE_KEY));
         }
     }
@@ -153,7 +153,11 @@ mod tests {
                     }
                 }
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "windows")]
+            {
+                let _ = platform_store().api_key(CredentialSlot::Gemini);
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
             {
                 let err = platform_store()
                     .set_api_key(CredentialSlot::Gemini, "")

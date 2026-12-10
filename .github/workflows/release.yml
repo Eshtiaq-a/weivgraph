@@ -1,7 +1,7 @@
-# Universal macOS DMG on version tags.
-# The owner has no Apple Developer account, so the build that ships is
-# ad-hoc signed (`codesign -s -`) and not notarized. Developer ID signing
-# and notarization run only when every Apple secret below is set.
+# Unified macOS (Universal DMG) + Windows (x64 NSIS & MSI) Release workflow.
+# macOS and Windows build in completely isolated parallel jobs, then a single
+# publish job uploads all installers + SHA-256 checksums and generates a clean,
+# easy-to-follow Release page for both macOS and Windows users.
 name: Release
 
 on:
@@ -38,16 +38,12 @@ jobs:
           printf '%s\n' "$output"
           printf '%s\n' "$output" | grep -F 'skips_live_write_when_no_key_is_available ... ok'
 
-  dmg:
-    name: macOS DMG
+  macos:
+    name: macOS Universal DMG
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-latest
     timeout-minutes: 90
-    permissions:
-      contents: write
     env:
-      # True only when Developer ID certificate AND notarization credentials (either
-      # Apple ID + App-Specific Password OR App Store Connect API Key) are configured.
       APPLE_SIGNING_READY: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && ((secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && (secrets.APPLE_PASSWORD != '' || secrets.APPLE_APP_SPECIFIC_PASSWORD != '')) || (secrets.APPLE_API_KEY != '' && secrets.APPLE_API_ISSUER != '' && secrets.APPLE_API_KEY_ID != '')) }}
     steps:
       - name: Checkout
@@ -146,95 +142,201 @@ jobs:
           codesign --verify --deep --strict "${MOUNT}/WeivGraph.app"
           codesign -dv "${MOUNT}/WeivGraph.app" 2>&1 | grep -q "Signature=adhoc"
 
-      - name: Publish the DMG
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Stage macOS release artifacts
         run: |
           set -euo pipefail
           shopt -s nullglob
+          mkdir -p release-artifacts/macos
           dmgs=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
           if [ "${#dmgs[@]}" -eq 0 ]; then
             echo "No DMG was produced." >&2
-            find src-tauri/target -name '*.dmg' -print >&2 || true
             exit 1
           fi
+          cp "${dmgs[0]}" release-artifacts/macos/
+          DMG_NAME="$(basename "${dmgs[0]}")"
+          (cd release-artifacts/macos && shasum -a 256 "$DMG_NAME" > "${DMG_NAME}.sha256")
 
-          DMG_PATH="${dmgs[0]}"
-          DMG_NAME="$(basename "$DMG_PATH")"
-          SHA_FILE="${DMG_PATH}.sha256"
-          (cd "$(dirname "$DMG_PATH")" && shasum -a 256 "$DMG_NAME" > "${DMG_NAME}.sha256")
-          SHA_VALUE="$(awk '{print $1}' "$SHA_FILE")"
-          DMG_BYTES="$(stat -f%z "$DMG_PATH")"
-          DMG_MIB="$(awk -v b="$DMG_BYTES" 'BEGIN { printf "%.2f MiB", b / 1048576 }')"
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts
+          path: release-artifacts/macos/*
+
+  windows:
+    name: Windows x64 Installers (NSIS + MSI)
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.94
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Rust unit tests on Windows
+        working-directory: src-tauri
+        run: cargo test --locked --lib
+
+      - name: Build Windows NSIS and MSI installers
+        run: pnpm tauri build --config src-tauri/tauri.windows.conf.json --bundles nsis,msi
+
+      - name: Stage Windows release artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "release-artifacts/windows" | Out-Null
+          $files = @(Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue) +
+                   @(Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue)
+          if ($files.Count -eq 0) {
+            throw "No Windows installers were produced."
+          }
+          foreach ($file in $files) {
+            $dest = Join-Path "release-artifacts/windows" $file.Name
+            Copy-Item -Path $file.FullName -Destination $dest -Force
+            $hash = (Get-FileHash -Path $dest -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)" | Out-File -FilePath "$dest.sha256" -Encoding ascii -NoNewline
+          }
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: release-artifacts/windows/*
+
+  publish:
+    name: Publish Unified macOS + Windows Release
+    needs: [macos, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      APPLE_SIGNING_READY: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && ((secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && (secrets.APPLE_PASSWORD != '' || secrets.APPLE_APP_SPECIFIC_PASSWORD != '')) || (secrets.APPLE_API_KEY != '' && secrets.APPLE_API_ISSUER != '' && secrets.APPLE_API_KEY_ID != '')) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-artifacts
+          path: release-artifacts/macos
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-artifacts
+          path: release-artifacts/windows
+
+      - name: Publish Release with macOS + Windows Downloads & Guides
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
           VERSION_NO_V="${GITHUB_REF_NAME#v}"
+          MAC_DMGS=(release-artifacts/macos/*.dmg)
+          WIN_EXES=(release-artifacts/windows/*.exe)
+          WIN_MSIS=(release-artifacts/windows/*.msi)
 
-          NOTES="$(mktemp)"
+          MAC_DMG_NAME="$(basename "${MAC_DMGS[0]}")"
+          MAC_SHA="$(awk '{print $1}' "${MAC_DMGS[0]}.sha256")"
+          MAC_MIB="$(awk -v b="$(stat -c%s "${MAC_DMGS[0]}")" 'BEGIN { printf "%.2f MiB", b / 1048576 }')"
+
+          WIN_EXE_NAME="$(basename "${WIN_EXES[0]}")"
+          WIN_EXE_SHA="$(awk '{print $1}' "${WIN_EXES[0]}.sha256")"
+          WIN_EXE_MIB="$(awk -v b="$(stat -c%s "${WIN_EXES[0]}")" 'BEGIN { printf "%.2f MiB", b / 1048576 }')"
+
+          WIN_MSI_NAME="$(basename "${WIN_MSIS[0]}")"
+          WIN_MSI_SHA="$(awk '{print $1}' "${WIN_MSIS[0]}.sha256")"
+          WIN_MSI_MIB="$(awk -v b="$(stat -c%s "${WIN_MSIS[0]}")" 'BEGIN { printf "%.2f MiB", b / 1048576 }')"
+
           CHANGELOG_SECTION="$(awk -v ver="$VERSION_NO_V" '
             $0 ~ "^## \\[" ver "\\]" { found=1; next }
             found && /^## \[/ { exit }
             found { print }
           ' CHANGELOG.md)"
 
+          NOTES="$(mktemp)"
           {
-            echo "## What's New in WeivGraph ${GITHUB_REF_NAME}"
+            echo "## Downloads — WeivGraph ${GITHUB_REF_NAME}"
+            echo ""
+            echo "| Platform | File | Architecture / OS | Size | SHA-256 |"
+            echo "|---|---|---|---|---|"
+            echo "| **macOS** | [\`${MAC_DMG_NAME}\`](https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${MAC_DMG_NAME}) | Universal (Apple Silicon & Intel) · macOS 13+ | ${MAC_MIB} | \`${MAC_SHA}\` |"
+            echo "| **Windows (Recommended)** | [\`${WIN_EXE_NAME}\`](https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${WIN_EXE_NAME}) | x64 Setup (.exe) · Windows 10 / 11 | ${WIN_EXE_MIB} | \`${WIN_EXE_SHA}\` |"
+            echo "| **Windows (MSI)** | [\`${WIN_MSI_NAME}\`](https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${WIN_MSI_NAME}) | x64 Installer (.msi) · Windows 10 / 11 | ${WIN_MSI_MIB} | \`${WIN_MSI_SHA}\` |"
+            echo ""
+            echo "---"
+            echo ""
+            echo "## macOS Installation Guide"
+            echo ""
+            echo "**Option 1 — Homebrew Cask (No Gatekeeper Warning):**"
+            echo '```bash'
+            echo 'brew tap Eshtiaq-a/weivgraph https://github.com/Eshtiaq-a/weivgraph.git'
+            echo 'brew install --cask --no-quarantine weivgraph'
+            echo '```'
+            echo ""
+            echo "**Option 2 — SHA-256 Verified 1-Line Installer:**"
+            echo '```bash'
+            echo "curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/scripts/install-macos.sh | bash -s -- ${VERSION_NO_V}"
+            echo '```'
+            echo ""
+            echo '**Option 3 — Manual `.dmg` Install:**'
+            echo "1. Download **\`${MAC_DMG_NAME}\`** from the table above and drag **WeivGraph.app** into **Applications**."
+            echo "2. If macOS shows *\"Apple could not verify\"* (unsigned open-source community build), clear quarantine once in Terminal:"
+            echo '```bash'
+            echo 'xattr -dr com.apple.quarantine /Applications/WeivGraph.app'
+            echo '```'
+            echo ""
+            echo "---"
+            echo ""
+            echo "## Windows Installation Guide"
+            echo ""
+            echo "1. Download **\`${WIN_EXE_NAME}\`** (recommended) or **\`${WIN_MSI_NAME}\`** from the table above."
+            echo "2. Double-click the installer to install WeivGraph (WebView2 is installed automatically if missing)."
+            echo "3. Because this is an unsigned open-source community build, Windows SmartScreen may show **\"Windows protected your PC\"** — click **More info → Run anyway**."
+            echo "4. Launch **WeivGraph** from the Start Menu. Instant Local Mode + built-in Windows 10/11 OCR work immediately with zero API keys; optional NVIDIA NIM & Google Gemini keys are encrypted per-user with Windows DPAPI."
+            echo ""
+            echo "---"
+            echo ""
+            echo "## What's New in ${GITHUB_REF_NAME}"
             echo ""
             if [ -n "${CHANGELOG_SECTION//[[:space:]]/}" ]; then
               printf '%s\n\n' "$CHANGELOG_SECTION"
             fi
             echo "---"
             echo ""
-            echo "## macOS Universal Installer"
-            echo ""
-            echo "| Asset | Architecture | macOS | Size | SHA-256 |"
-            echo "|---|---|---|---|---|"
-            echo "| \`${DMG_NAME}\` | Universal (\`arm64\` Apple Silicon + \`x86_64\` Intel) | 13.0+ (Ventura or newer) | ${DMG_MIB} | \`${SHA_VALUE}\` |"
-            echo ""
-            echo "### Recommended Install (No Gatekeeper Warning — SHA-256 Verified)"
-            echo ""
-            echo "**Option A — Homebrew Cask:**"
-            echo '```bash'
-            echo 'brew tap Eshtiaq-a/weivgraph https://github.com/Eshtiaq-a/weivgraph.git'
-            echo 'brew install --cask --no-quarantine weivgraph'
-            echo '```'
-            echo ""
-            echo "**Option B — Verified 1-Line Installer** (downloads the DMG, verifies SHA-256, installs to \`/Applications\`):"
-            echo '```bash'
-            echo "curl -fsSL https://raw.githubusercontent.com/Eshtiaq-a/weivgraph/v${VERSION_NO_V}/scripts/install-macos.sh | bash -s -- ${VERSION_NO_V}"
-            echo '```'
-            echo ""
-            echo "### Manual DMG Installation"
-            echo "1. Download **\`${DMG_NAME}\`** below, open the disk image, and drag **WeivGraph** to **Applications**."
-            echo "2. Because this is a free open-source build without a paid \$99/yr Apple Developer notarization certificate, macOS shows an \"Apple could not verify\" notice on manual DMG downloads. Clear quarantine once in Terminal:"
-            echo ""
-            echo '```bash'
-            echo 'xattr -dr com.apple.quarantine /Applications/WeivGraph.app'
-            echo '```'
-            echo ""
-            echo "### Verifiable Open-Source Build"
+            echo "### Verifiable Open-Source Build & Zero-Loss Updates"
             echo "- Built directly from public source code by GitHub Actions: [View Build Log](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
-            echo "- SHA-256 checksum: \`${SHA_VALUE}\` (also attached as \`${DMG_NAME}.sha256\`)"
-            echo ""
-            echo "### Updating an Existing Installation (Zero Data Loss)"
-            echo "1. Quit WeivGraph (\`⌘Q\`) and re-run \`brew upgrade --cask --no-quarantine weivgraph\`, the verified installer, or drag **WeivGraph** from **\`${DMG_NAME}\`** into **Applications** and click **Replace**."
-            echo "2. All existing projects & graphs (\`~/Library/Application Support/com.weivgraph.app/\`) and macOS Keychain API keys (**NVIDIA NIM** & **Google Gemini**) are preserved automatically."
-            echo ""
-            if [ "$APPLE_SIGNING_READY" = "true" ]; then
-              echo "> **Code Signing:** Developer ID signed and Apple notarized."
-            else
-              echo '> **Code Signing:** Ad-hoc signed (`codesign -s -`) open-source community build (verifiable via the GitHub Actions run & SHA-256 above).'
-            fi
+            echo "- Updating preserves all local projects, graphs, and saved API keys automatically."
           } > "$NOTES"
 
-          assets=("${dmgs[@]}" "$SHA_FILE")
-          printf 'Uploading release assets:\n'
-          printf ' - %s\n' "${assets[@]}"
-
+          assets=(release-artifacts/macos/* release-artifacts/windows/*)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
-            gh release edit "$GITHUB_REF_NAME" --title "WeivGraph ${GITHUB_REF_NAME}" --notes-file "$NOTES" --latest
+            gh release edit "$GITHUB_REF_NAME" --title "WeivGraph ${GITHUB_REF_NAME} (macOS & Windows)" --notes-file "$NOTES" --latest
           else
             gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
-              --title "WeivGraph ${GITHUB_REF_NAME}" \
+              --title "WeivGraph ${GITHUB_REF_NAME} (macOS & Windows)" \
               --notes-file "$NOTES" \
               --verify-tag \
               --latest
