@@ -6,16 +6,16 @@
 
 **Turn unstructured screenshots, PDFs, lecture notes, and scattered thoughts into structured, editable visual knowledge.**
 
-*A local-first native macOS desktop workspace crafted with Tauri 2, Rust, SQLite, Liquid Glass chrome, an **Instant Local Offline Engine + Apple Vision OCR** (zero API keys required), and optional Cloud AI (NVIDIA NIM + Google Gemini).*
+*A local-first native desktop workspace for **macOS & Windows** crafted with Tauri 2, Rust, SQLite, Liquid Glass chrome, an **Instant Local Offline ML Engine + Built-In OS OCR** (zero API keys required), and optional Cloud AI (NVIDIA NIM + Google Gemini).*
 
 [![CI](https://github.com/Eshtiaq-a/weivgraph/actions/workflows/ci.yml/badge.svg)](https://github.com/Eshtiaq-a/weivgraph/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Eshtiaq-a/weivgraph?include_prereleases&label=macOS%20Universal%20DMG)](https://github.com/Eshtiaq-a/weivgraph/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-macOS%2013%2B%20(Apple%20Silicon%20%26%20Intel)-111111?logo=apple)](https://github.com/Eshtiaq-a/weivgraph/releases/latest)
+[![Release](https://img.shields.io/github/v/release/Eshtiaq-a/weivgraph?include_prereleases&label=Latest%20Release)](https://github.com/Eshtiaq-a/weivgraph/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-macOS%2013%2B%20%7C%20Windows%2010%2F11-111111)](https://github.com/Eshtiaq-a/weivgraph/releases/latest)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2.x-24C8DB?logo=tauri&logoColor=white)](https://v2.tauri.app/)
 [![Rust](https://img.shields.io/badge/Rust-1.94-000000?logo=rust)](src-tauri/Cargo.toml)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](package.json)
 
-[**Download Latest Universal `.dmg`**](https://github.com/Eshtiaq-a/weivgraph/releases/latest) · [**Architecture**](docs/ARCHITECTURE.md) · [**AI Pipeline**](docs/AI_PIPELINE.md) · [**Security Model**](docs/SECURITY.md) · [**Changelog**](CHANGELOG.md)
+[**Download Latest (macOS & Windows)**](https://github.com/Eshtiaq-a/weivgraph/releases/latest) · [**Architecture**](docs/ARCHITECTURE.md) · [**AI Pipeline**](docs/AI_PIPELINE.md) · [**Security Model**](docs/SECURITY.md) · [**Changelog**](CHANGELOG.md)
 
 </div>
 
@@ -134,7 +134,7 @@ curl -fsSL https://raw.githubusercontent.com/Eshtiaq-a/weivgraph/main/scripts/in
    ```
    *(Maintainers: Hardened Runtime entitlements and automated `xcrun notarytool` + `xcrun stapler` verification are already wired into CI — see [`docs/MACOS_SIGNING.md`](docs/MACOS_SIGNING.md).)*
 
-### Updating an Existing Installation
+### Updating an Existing Installation (macOS)
 
 All user data is stored **outside** the application bundle:
 - **Projects, Graphs & Imported Files:** `~/Library/Application Support/com.weivgraph.app/`
@@ -144,6 +144,17 @@ To update from an older version without losing any work:
 1. Inside WeivGraph, open **Settings (`⌘,`) → Privacy & Storage → Check for Updates…** (or visit [**Releases**](https://github.com/Eshtiaq-a/weivgraph/releases/latest)).
 2. Quit WeivGraph (`⌘Q`), mount the new `.dmg`, drag **WeivGraph.app** into **Applications**, and click **Replace**.
 3. If macOS quarantines the new download, run `xattr -dr com.apple.quarantine /Applications/WeivGraph.app` once and relaunch. Your projects, graphs, settings, and Keychain API keys load automatically.
+
+---
+
+## Installation (Windows 10 / 11)
+
+WeivGraph ships native **Windows x64** installers (**`.exe` NSIS Setup** and **`.msi` Windows Installer**) with full feature parity: Instant Local ML Engine, built-in Windows 10/11 WinRT OCR, screen & clipboard capture, system tray quick-actions, and Windows DPAPI credential encryption.
+
+1. Download **`WeivGraph_<version>_x64-setup.exe`** (recommended) or **`WeivGraph_<version>_x64_en-US.msi`** from [**GitHub Releases**](https://github.com/Eshtiaq-a/weivgraph/releases/latest) (each installer includes a matching `.sha256` checksum).
+2. Double-click the installer to install WeivGraph (Microsoft WebView2 Runtime is installed automatically if not already present).
+3. Because community builds are unsigned open-source builds, Windows SmartScreen may show **"Windows protected your PC"** — click **More info → Run anyway**.
+4. Launch **WeivGraph** from the Start Menu. Your projects and graphs live in `%APPDATA%\com.weivgraph.app\` and survive updates automatically; optional NVIDIA NIM & Google Gemini keys are encrypted per-user with **Windows DPAPI**.
 
 ---
 

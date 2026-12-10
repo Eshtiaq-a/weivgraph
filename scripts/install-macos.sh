@@ -6,7 +6,7 @@
 set -euo pipefail
 
 REPO="Eshtiaq-a/weivgraph"
-VERSION="${1:-0.4.2}"
+VERSION="${1:-0.4.3}"
 VERSION="${VERSION#v}"
 DMG_NAME="WeivGraph_${VERSION}_universal.dmg"
 BASE_URL="https://github.com/${REPO}/releases/download/v${VERSION}"

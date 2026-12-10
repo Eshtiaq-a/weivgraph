@@ -5,6 +5,23 @@ All notable changes to **WeivGraph** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-12-10
+
+### Added
+
+- **Native Windows 10/11 Support (Full Feature Parity):**
+  - Native Windows x64 installers (**NSIS `.exe` Setup** and **`.msi` Windows Installer**) published alongside the macOS Universal `.dmg` on every release, with matching `.sha256` checksums and step-by-step installation guides.
+  - Built-in **Windows 10/11 WinRT OCR** (`Windows.Media.Ocr.OcrEngine`) for offline screenshot & image analysis, **Windows DPAPI** encrypted credential storage (`src-tauri/src/secrets/windows_cred.rs`), native Windows screen & clipboard capture, and system tray quick actions.
+- **Unified macOS + Windows GitHub Releases Page (`.github/workflows/release.yml`):**
+  - Isolated parallel `macos` (`macos-latest`) and `windows` (`windows-latest`) build jobs feeding a single `publish` job so both macOS and Windows users see a clean Downloads table and platform-specific installation instructions at the top of the Release page.
+- **Researcher-Grade Offline ML Model (`weivgraph-local-ml-v6`):**
+  - Expanded training corpus to 521 real-world multi-domain examples (99.04% 5-fold OOF accuracy / 99.62% precision / 0.9906 F1).
+  - Added abbreviation ↔ full-form deduplication (e.g. `CNN` ↔ `Convolutional Neural Network (CNN)`), parent-detail absorption so minor explanations enrich parent descriptions instead of spawning noisy child nodes, 12-type semantic relationship cues (`IS_A`, `PART_OF`, `CAUSES`, `DEPENDS_ON`, `RESULTS_IN`, `SUPPORTS`, `CONTRADICTS`, `EXPLAINS`, `USES`, `REQUIRES`, `COMPARED_WITH`, `RELATED_TO`), a Final Quality-Control Pass, and researcher-grade cloud prompt refinements.
+
+### Fixed
+
+- **Windows CI Unit Test Failure (`src-tauri/src/secrets/mod.rs`):** Fixed `skips_live_write_when_no_key_is_available` so it no longer expects `Unsupported` on Windows now that `WindowsDpapiStore` is active.
+
 ## [0.4.2] - 2026-12-09
 
 ### Added

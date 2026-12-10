@@ -1,5 +1,5 @@
 cask "weivgraph" do
-  version "0.4.2"
+  version "0.4.3"
   sha256 :no_check
 
   url "https://github.com/Eshtiaq-a/weivgraph/releases/download/v#{version}/WeivGraph_#{version}_universal.dmg",
