@@ -69,10 +69,38 @@ impl ScreenCaptureRunner for SystemScreenCaptureRunner {
         Ok(status.code().unwrap_or(1))
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    fn capture(&self, _mode: CaptureMode, destination: &Path) -> Result<i32, AppError> {
+        let script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$bmp = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.CopyFromScreen($bounds.Left, $bounds.Top, 0, 0, $bmp.Size)
+$bmp.Save($env:WEIVGRAPH_CAPTURE_PATH, [System.Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose()
+$bmp.Dispose()
+"#;
+        let status = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                script,
+            ])
+            .env("WEIVGRAPH_CAPTURE_PATH", destination)
+            .status()
+            .map_err(|err| AppError::io(format!("failed to capture screen on Windows: {err}")))?;
+        Ok(status.code().unwrap_or(1))
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     fn capture(&self, _mode: CaptureMode, _destination: &Path) -> Result<i32, AppError> {
         Err(AppError::unsupported(
-            "Screen capture is only supported on macOS",
+            "Screen capture is only supported on macOS and Windows",
         ))
     }
 }
@@ -144,7 +172,76 @@ impl ClipboardReader for SystemClipboardReader {
         Ok(RawClipboard::Empty)
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    fn read(&self, temp_dir: &Path) -> Result<RawClipboard, AppError> {
+        std::fs::create_dir_all(temp_dir)
+            .map_err(|err| AppError::io(format!("clipboard temp dir: {err}")))?;
+        let png_path = temp_dir.join(format!("clip-{}.png", uuid::Uuid::new_v4()));
+        let img_script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
+    $img = [System.Windows.Forms.Clipboard]::GetImage()
+    if ($img) {
+        $img.Save($env:WEIVGRAPH_CLIP_PNG, [System.Drawing.Imaging.ImageFormat]::Png)
+        $img.Dispose()
+    }
+}
+"#;
+        let _ = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-STA",
+                "-Command",
+                img_script,
+            ])
+            .env("WEIVGRAPH_CLIP_PNG", &png_path)
+            .output();
+        if let Ok(bytes) = std::fs::read(&png_path) {
+            let _ = std::fs::remove_file(&png_path);
+            if bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+                && bytes.len() <= limits::MAX_IMPORT_FILE_BYTES
+            {
+                return Ok(RawClipboard::PngBytes(bytes));
+            }
+        }
+        let text_script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+if ([System.Windows.Forms.Clipboard]::ContainsText()) {
+    [Console]::Out.Write([System.Windows.Forms.Clipboard]::GetText())
+}
+"#;
+        if let Ok(output) = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-STA",
+                "-Command",
+                text_script,
+            ])
+            .output()
+        {
+            if output.status.success() {
+                let raw = String::from_utf8_lossy(&output.stdout);
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() {
+                    let clipped: String = trimmed
+                        .chars()
+                        .take(limits::MAX_EXTRACT_CHARS_PER_SOURCE)
+                        .collect();
+                    return Ok(RawClipboard::Text(clipped));
+                }
+            }
+        }
+        Ok(RawClipboard::Empty)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     fn read(&self, _temp_dir: &Path) -> Result<RawClipboard, AppError> {
         Ok(RawClipboard::Empty)
     }

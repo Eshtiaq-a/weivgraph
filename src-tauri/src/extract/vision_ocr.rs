@@ -89,10 +89,92 @@ pub fn extract_image_ocr(path: &Path) -> Result<Vec<OcrLine>, AppError> {
         .collect())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+const WINDOWS_OCR_PS: &str = r#"
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+Function Await($WinRtTask, $ResultType) {
+    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+    $netTask = $asTask.Invoke($null, @($WinRtTask))
+    $netTask.Wait(-1) | Out-Null
+    $netTask.Result
+}
+[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime] | Out-Null
+[Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics.Imaging,ContentType=WindowsRuntime] | Out-Null
+[Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime] | Out-Null
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:WEIVGRAPH_OCR_PATH)) ([Windows.Storage.StorageFile])
+$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+$bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+$result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+$w = [double][Math]::Max($bitmap.PixelWidth, 1)
+$h = [double][Math]::Max($bitmap.PixelHeight, 1)
+$out = @()
+foreach ($line in $result.Lines) {
+    if ($line.Words.Count -eq 0) { continue }
+    $minX = [double]::PositiveInfinity
+    $minY = [double]::PositiveInfinity
+    $maxX = 0.0
+    $maxY = 0.0
+    foreach ($word in $line.Words) {
+        $r = $word.BoundingRect
+        if ($r.X -lt $minX) { $minX = $r.X }
+        if ($r.Y -lt $minY) { $minY = $r.Y }
+        if (($r.X + $r.Width) -gt $maxX) { $maxX = $r.X + $r.Width }
+        if (($r.Y + $r.Height) -gt $maxY) { $maxY = $r.Y + $r.Height }
+    }
+    $out += @{
+        text = $line.Text
+        x = $minX / $w
+        y = 1.0 - ($maxY / $h)
+        width = ($maxX - $minX) / $w
+        height = ($maxY - $minY) / $h
+    }
+}
+ConvertTo-Json -InputObject $out -Compress
+"#;
+
+/// Extract text lines and normalized bounding boxes from an image using Windows 10/11 WinRT OCR.
+#[cfg(target_os = "windows")]
+pub fn extract_image_ocr(path: &Path) -> Result<Vec<OcrLine>, AppError> {
+    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let output = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            WINDOWS_OCR_PS,
+        ])
+        .env("WEIVGRAPH_OCR_PATH", &abs)
+        .output()
+        .map_err(|err| AppError::io(format!("failed to invoke Windows OCR: {err}")))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(AppError::io(format!(
+            "Windows OCR failed: {}",
+            stderr.trim()
+        )));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let trimmed = stdout.trim();
+    if trimmed.is_empty() || trimmed == "null" {
+        return Ok(Vec::new());
+    }
+    let lines: Vec<OcrLine> = serde_json::from_str(trimmed)
+        .map_err(|err| AppError::io(format!("invalid Windows OCR JSON: {err}")))?;
+    Ok(lines
+        .into_iter()
+        .filter(|l| !l.text.trim().is_empty())
+        .collect())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn extract_image_ocr(_path: &Path) -> Result<Vec<OcrLine>, AppError> {
     Err(AppError::unsupported(
-        "Local Apple Vision OCR is only available on macOS",
+        "Local offline OCR is available on macOS and Windows",
     ))
 }
 

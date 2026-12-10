@@ -13,6 +13,9 @@ pub(crate) use memory::MemorySecretStore;
 #[cfg(target_os = "macos")]
 mod keychain;
 
+#[cfg(target_os = "windows")]
+mod windows_cred;
+
 use crate::error::AppError;
 
 /// Generic-password items on the macOS login Keychain.
@@ -47,25 +50,30 @@ pub fn platform_store() -> Box<dyn SecretStore> {
     Box::new(keychain::KeychainStore)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+pub fn platform_store() -> Box<dyn SecretStore> {
+    Box::new(windows_cred::WindowsDpapiStore)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn platform_store() -> Box<dyn SecretStore> {
     Box::new(UnsupportedSecretStore)
 }
 
-/// Linux and other non-macOS builds. Every call fails the same way.
-#[cfg(not(target_os = "macos"))]
+/// Linux and other unsupported platforms. Every call fails the same way.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub struct UnsupportedSecretStore;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn unsupported() -> AppError {
     AppError::unsupported(format!(
-        "NIM and Gemini API keys are stored in the macOS Keychain (service {KEYCHAIN_SERVICE}, accounts {} and {}). This platform cannot store them.",
+        "NIM and Gemini API keys are stored in the OS credential store (service {KEYCHAIN_SERVICE}, accounts {} and {}). This platform cannot store them.",
         CredentialSlot::Nim.account(),
         CredentialSlot::Gemini.account()
     ))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 impl SecretStore for UnsupportedSecretStore {
     fn set_api_key(&self, _slot: CredentialSlot, _api_key: &str) -> Result<(), AppError> {
         Err(unsupported())
@@ -115,7 +123,7 @@ mod tests {
         assert!(store.api_key(CredentialSlot::Nim).unwrap().is_some());
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     #[test]
     fn platform_store_returns_unsupported_without_the_key() {
         let store = platform_store();
