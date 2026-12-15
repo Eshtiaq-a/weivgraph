@@ -44,8 +44,10 @@ Realtime collaboration, a cloud database, an iOS client, training models on user
 
 ## Stack
 
-Tauri 2, React, TypeScript, Vite, Tailwind, shadcn/ui, React Flow / XYFlow, ELK.js, Zustand, Zod, SQLite, Rust, Google Gemini, pnpm, GitHub Releases. The graph domain does not import React Flow. XYFlow and ELK are view and layout tools added when those features are built. They are not dependencies of the contract layer.
+Tauri 2, React, TypeScript, Vite, Tailwind, shadcn/ui, React Flow / XYFlow, ELK.js, Zustand, Zod, SQLite, Rust, NVIDIA NIM (primary), Google Gemini (backup), pnpm, GitHub Releases for macOS and Windows. The graph domain does not import React Flow. XYFlow and ELK are view and layout tools. They are not dependencies of the contract layer.
 
 ## What is not built yet
 
-The repository has the shell, the design system, and the contracts. It does not yet edit a graph, call Gemini, ingest a file, export, or open SQLite.
+Video transcripts. The `transcript` source kind is reserved.
+
+Graph editing, AI analysis, file import, PNG and SVG export, and reopening a project from SQLite are in the app. NVIDIA NIM is the primary provider. Google Gemini is the backup. API keys stay in the macOS Keychain or Windows DPAPI.
