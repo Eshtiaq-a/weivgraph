@@ -5,6 +5,14 @@ All notable changes to **WeivGraph** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.4] - 2026-12-15
+
+### Fixed
+
+- **Windows release build:** `macos-private-api` is a macOS-only Cargo feature, so it matches `macOSPrivateApi: false` in the Windows config. Overlay title bar, transparency, and sidebar vibrancy stay in the shared window config. Tauri 2.13 does not require the private-API flag for those.
+- **Linux Clippy:** clipboard image and text variants are compiled for tests and for macOS and Windows, not for the Linux library build.
+- **Installers:** the Homebrew cask and `scripts/install-macos.sh` default to the published v0.4.2 DMG. Tag `v0.4.3` was left in place because it has no release and must not be moved.
+
 ## [0.4.3] - 2026-12-10
 
 ### Added
