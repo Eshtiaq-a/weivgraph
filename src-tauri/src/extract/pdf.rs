@@ -468,18 +468,21 @@ mod tests {
     use lopdf::{dictionary, Document, Object, Stream};
 
     fn page_content(text: &str) -> Vec<u8> {
-        let mut ops = String::from("BT /F1 12 Tf 72 740 Td ");
+        // Each line is its own text object. lopdf only inserts a newline at
+        // `ET`, so a single `BT`/`ET` block would glue every line together and
+        // hide the References heading from the academic cutoff.
+        let mut ops = String::new();
+        let mut y = 740i32;
         for (idx, line) in text.lines().enumerate() {
             if idx > 0 {
-                ops.push_str("0 -16 Td ");
+                y -= 16;
             }
             let escaped = line
                 .replace('\\', "\\\\")
                 .replace('(', "\\(")
                 .replace(')', "\\)");
-            ops.push_str(&format!("({escaped}) Tj "));
+            ops.push_str(&format!("BT /F1 12 Tf 72 {y} Td ({escaped}) Tj ET "));
         }
-        ops.push_str("ET");
         ops.into_bytes()
     }
 
