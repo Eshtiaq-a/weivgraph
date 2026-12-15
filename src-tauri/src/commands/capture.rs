@@ -149,7 +149,9 @@ pub struct ClipboardInputResult {
 }
 
 pub enum RawClipboard {
+    #[cfg(any(test, target_os = "macos", target_os = "windows"))]
     PngBytes(Vec<u8>),
+    #[cfg(any(test, target_os = "macos", target_os = "windows"))]
     Text(String),
     Empty,
 }
@@ -437,6 +439,7 @@ fn friendly_screenshot_title() -> String {
     )
 }
 
+#[cfg(any(test, target_os = "macos", target_os = "windows"))]
 fn friendly_clipboard_title() -> String {
     let now = Local::now();
     format!(
@@ -473,6 +476,7 @@ pub(crate) fn clipboard_read_with_reader(
 
     let imports_dir = state.app_data_dir().join("imports");
     match reader.read(&imports_dir)? {
+        #[cfg(any(test, target_os = "macos", target_os = "windows"))]
         RawClipboard::PngBytes(bytes) => {
             if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
                 return Err(AppError::validation("clipboard image is not valid PNG"));
@@ -516,6 +520,7 @@ pub(crate) fn clipboard_read_with_reader(
                 text: None,
             })
         }
+        #[cfg(any(test, target_os = "macos", target_os = "windows"))]
         RawClipboard::Text(text) => {
             let trimmed = text.trim();
             if trimmed.is_empty() {
