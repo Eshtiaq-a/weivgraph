@@ -55,7 +55,7 @@ Feed WeivGraph the way you naturally work on a Mac:
 
 ### 3. Instant Local Engine (Default — Zero API Keys) + Optional Cloud AI
 - **Instant Local Mode (Default, Offline, < 0.3s)** — Works immediately on first launch with **zero API keys, zero network latency, and zero rate limits**. Our native Rust structural parser extracts hierarchies, definitions, prose relation cues, and cross-concept links from Notes, Markdown, and PDFs, while **on-device Apple Vision OCR** (`VNRecognizeTextRequest`) reads screenshots and lecture slides in ~0.2s. All 7 inspector assist actions (*Expand*, *Explain*, *Summarize*, *Find Missing Connections*, *Improve*, *Simplify*) work offline too.
-- **Optional Cloud AI (NVIDIA NIM + Google Gemini)** — Switch to **Cloud AI** anytime in **Settings (`⌘,`) → AI Providers** to run **NVIDIA NIM** (e.g. Nemotron 120B Text & VL) as primary and **Google Gemini** (`gemini-2.5-flash`) as automatic outage fallback, with long-document chunking, multimodal vision, and JSON repair.
+- **Optional Cloud AI (NVIDIA NIM + Google Gemini)** — Switch to **Cloud AI** anytime in **Settings (`⌘,`) → AI Providers** to run **NVIDIA NIM** (`meta/llama-3.3-70b-instruct` for text and `meta/llama-3.2-90b-vision-instruct` for vision) as primary and **Google Gemini** (`gemini-2.5-flash`) as automatic outage fallback, with long-document chunking, multimodal vision, and JSON repair.
 - **Human-in-the-Loop Proposal Review** — Neither the local engine nor Cloud AI ever silently overwrites your work. Every generation opens a **Proposal Review** sheet where you can inspect nodes, edges, provenance tags, and warnings, then **Accept All**, **Accept Selected**, or **Discard** as **one atomic undoable step (`⌘Z`)**.
 
 ### 4. Native macOS Craftsmanship & Liquid Glass
@@ -164,7 +164,7 @@ Open **Settings (`⌘,`) → AI Providers** to add one or both API keys (stored 
 
 | Provider | Role (Configurable) | Default Text Model | Default Vision Model | Where to Get a Key |
 |---|---|---|---|---|
-| **NVIDIA NIM** | Primary (Default) | `nvidia/nemotron-3-super-120b-a12b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | [build.nvidia.com](https://build.nvidia.com/) |
+| **NVIDIA NIM** | Primary (Default) | `meta/llama-3.3-70b-instruct` | `meta/llama-3.2-90b-vision-instruct` | [build.nvidia.com](https://build.nvidia.com/) |
 | **Google Gemini** | Automatic Fallback | `gemini-2.5-flash` | `gemini-2.5-flash` | [aistudio.google.com](https://aistudio.google.com/) |
 
 > **Tip:** You only need **one** key configured to use WeivGraph. If you only have a Google Gemini key (or only an NVIDIA NIM key), paste it, click **Test Connection**, and WeivGraph routes automatically—or set it as your **Primary Provider**. All model IDs and the NIM Base URL are editable in Settings.
